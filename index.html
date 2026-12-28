@@ -1,0 +1,860 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Çivili Futbol (Bozuk Para Futbolu)</title>
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100dvh;
+      max-height: 100dvh;
+      overflow: hidden;
+      position: fixed;
+      inset: 0;
+      background: #0d2b1d;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      color: #f4f7f5;
+      touch-action: none;
+    }
+    #app {
+      width: 100%;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      padding: env(safe-area-inset-top, 6px) 8px env(safe-area-inset-bottom, 6px) 8px;
+      gap: 6px;
+    }
+    .top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      min-height: 44px;
+      background: rgba(10, 34, 23, 0.92);
+      border: 1px solid rgba(255,255,255,0.14);
+      border-radius: 12px;
+      padding: 4px 10px;
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .score-box { display: flex; align-items: center; gap: 6px; }
+    .pill {
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.12);
+      white-space: nowrap;
+    }
+    .pill.active { background: #f5b700; color: #161616; }
+    .timer-pill {
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: #1f7a4c;
+      color: #fff;
+      font-variant-numeric: tabular-nums;
+    }
+    .timer-pill.warn { background: #d97706; }
+    .timer-pill.danger { background: #dc2626; animation: pulse 0.5s infinite alternate; }
+    @keyframes pulse { from { transform: scale(1); } to { transform: scale(1.08); } }
+    .buffs { display: flex; gap: 4px; font-size: 12px; }
+    .buff-tag {
+      background: rgba(255,255,255,0.16);
+      padding: 2px 6px;
+      border-radius: 8px;
+    }
+    .timer-track {
+      width: 100%;
+      height: 6px;
+      background: rgba(255,255,255,0.12);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .timer-fill {
+      height: 100%;
+      width: 100%;
+      background: #22c55e;
+      transition: width 0.1s linear, background-color 0.2s ease;
+    }
+    #field-wrap {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      width: 100%;
+      border-radius: 14px;
+      overflow: hidden;
+      border: 2px solid rgba(255,255,255,0.22);
+      background: #146c3e;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+    .toast {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%) scale(0.95);
+      background: rgba(0,0,0,0.78);
+      color: #fff;
+      padding: 10px 16px;
+      border-radius: 14px;
+      font-size: 16px;
+      font-weight: 800;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.18s ease, transform 0.18s ease;
+      white-space: nowrap;
+      border: 1px solid rgba(255,255,255,0.2);
+      z-index: 5;
+    }
+    .toast.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+    .bottom-bar {
+      display: flex;
+      gap: 6px;
+      min-height: 40px;
+    }
+    button {
+      flex: 1;
+      border: none;
+      border-radius: 10px;
+      padding: 8px 6px;
+      font-size: 12px;
+      font-weight: 700;
+      background: rgba(255,255,255,0.14);
+      color: #fff;
+      cursor: pointer;
+    }
+    button.active { background: #22c55e; color: #082113; }
+    button:active { transform: scale(0.97); }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div class="top-bar">
+      <div class="score-box">
+        <span id="p1-pill" class="pill active">P1: 0</span>
+        <span id="p2-pill" class="pill">AI: 0</span>
+      </div>
+      <div id="buffs" class="buffs"></div>
+      <div id="timer-pill" class="timer-pill">10s</div>
+    </div>
+    <div class="timer-track"><div id="timer-fill" class="timer-fill"></div></div>
+    <div id="field-wrap">
+      <canvas id="game"></canvas>
+      <div id="toast" class="toast"></div>
+    </div>
+    <div class="bottom-bar">
+      <button id="mode-ai" class="active" type="button">🤖 AI</button>
+      <button id="mode-2p" type="button">👥 2 Oyuncu</button>
+      <button id="sound-btn" class="active" type="button">🔊 Ses</button>
+      <button id="reset-btn" type="button">↺ Sıfırla</button>
+    </div>
+  </div>
+
+  <script>
+  (function () {
+    "use strict";
+
+    const WIN_SCORE = 5;
+    const TURN_DURATION = 10;
+    const COIN_RADIUS = 18;
+    const PEG_RADIUS = 6.5;
+
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+    const wrap = document.getElementById("field-wrap");
+    const p1Pill = document.getElementById("p1-pill");
+    const p2Pill = document.getElementById("p2-pill");
+    const buffsEl = document.getElementById("buffs");
+    const timerPill = document.getElementById("timer-pill");
+    const timerFill = document.getElementById("timer-fill");
+    const toastEl = document.getElementById("toast");
+
+    const modeAiBtn = document.getElementById("mode-ai");
+    const mode2pBtn = document.getElementById("mode-2p");
+    const soundBtn = document.getElementById("sound-btn");
+    const resetBtn = document.getElementById("reset-btn");
+
+    let audioCtx = null;
+    let soundEnabled = true;
+
+    function initAudio() {
+      if (!soundEnabled) return;
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) audioCtx = new AC();
+      }
+      if (audioCtx && audioCtx.state === "suspended") {
+        audioCtx.resume().catch(() => {});
+      }
+    }
+
+    function playTone(freq, duration, type = "sine", vol = 0.08) {
+      if (!soundEnabled || !audioCtx) return;
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      gain.gain.setValueAtTime(vol, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + duration);
+    }
+
+    function playBonusSound() {
+      playTone(520, 0.09, "triangle", 0.1);
+      setTimeout(() => playTone(780, 0.12, "triangle", 0.1), 70);
+    }
+
+    let width = 400;
+    let height = 650;
+    let dpr = 1;
+
+    let mode = "ai"; // "ai" | "2p"
+    let scores = [0, 0];
+    let currentPlayer = 0; // 0 = P1 (alt), 1 = P2/AI (üst)
+    let phase = "aim"; // "aim" | "moving" | "gameover"
+    let turnTimer = TURN_DURATION;
+    let maxTurnTimer = TURN_DURATION;
+    let lastTickSec = 10;
+    let shake = 0;
+
+    const coin = { x: 200, y: 325, vx: 0, vy: 0, trail: [] };
+    let aiming = false;
+    let aimPointerId = null;
+    let aimStart = { x: 0, y: 0 };
+    let aimCurrent = { x: 0, y: 0 };
+
+    const buffs = [
+      { hammer: false, superShot: false, shield: false, extraTimeNext: 0 },
+      { hammer: false, superShot: false, shield: false, extraTimeNext: 0 }
+    ];
+
+    let pegs = [];
+    let bonuses = [];
+    let particles = [];
+    let bonusSpawnTimer = 4.5;
+    let aiThinkTimer = 0;
+    let toastTimeout = null;
+
+    function showToast(text) {
+      toastEl.textContent = text;
+      toastEl.classList.add("show");
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => toastEl.classList.remove("show"), 1250);
+    }
+
+    function getGoalRect(playerIdx) {
+      const baseW = Math.min(130, width * 0.34);
+      const hasShield = buffs[playerIdx].shield;
+      const w = hasShield ? baseW * 0.6 : baseW;
+      const x = (width - w) / 2;
+      const depth = 26;
+      return playerIdx === 1
+        ? { x, y: 8, w, h: depth }
+        : { x, y: height - depth - 8, w, h: depth };
+    }
+
+    function buildPegs() {
+      pegs = [];
+      const rows = [0.24, 0.36, 0.5, 0.64, 0.76];
+      const cols = 5;
+      rows.forEach((ry, rIdx) => {
+        const y = height * ry;
+        const offset = (rIdx % 2) * 0.08;
+        for (let c = 0; c < cols; c++) {
+          const rx = 0.16 + c * 0.17 + (c < cols - 1 ? offset * 0.4 : -offset * 0.3);
+          const x = width * Math.min(0.86, Math.max(0.14, rx));
+          pegs.push({
+            id: `${rIdx}-${c}`,
+            x,
+            y,
+            alive: true,
+            tempBroken: false,
+            scale: 1
+          });
+        }
+      });
+    }
+
+    function resize() {
+      const rect = wrap.getBoundingClientRect();
+      width = Math.max(260, Math.floor(rect.width));
+      height = Math.max(360, Math.floor(rect.height));
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      if (pegs.length === 0) buildPegs();
+      coin.x = Math.min(width - COIN_RADIUS - 10, Math.max(COIN_RADIUS + 10, coin.x));
+      coin.y = Math.min(height - COIN_RADIUS - 10, Math.max(COIN_RADIUS + 10, coin.y));
+    }
+
+    function resetTurnTimer() {
+      const extra = buffs[currentPlayer].extraTimeNext || 0;
+      buffs[currentPlayer].extraTimeNext = 0;
+      maxTurnTimer = Math.min(15, TURN_DURATION + extra);
+      turnTimer = maxTurnTimer;
+      lastTickSec = Math.ceil(turnTimer);
+      if (extra > 0) showToast(`+${extra}s Ekstra Süre!`);
+    }
+
+    function resetMatch() {
+      scores = [0, 0];
+      currentPlayer = 0;
+      phase = "aim";
+      aiming = false;
+      aimPointerId = null;
+      bonuses = [];
+      particles = [];
+      bonusSpawnTimer = 3.5;
+      buffs[0] = { hammer: false, superShot: false, shield: false, extraTimeNext: 0 };
+      buffs[1] = { hammer: false, superShot: false, shield: false, extraTimeNext: 0 };
+      buildPegs();
+      resetCoinCenter();
+      resetTurnTimer();
+      updateUI();
+      showToast("Yeni Maç!");
+    }
+
+    function resetCoinCenter() {
+      coin.x = width / 2;
+      coin.y = height / 2;
+      coin.vx = 0;
+      coin.vy = 0;
+      coin.trail = [];
+    }
+
+    function spawnParticles(x, y, color, count = 12) {
+      for (let i = 0; i < count; i++) {
+        const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.5;
+        const spd = 1.5 + Math.random() * 4.5;
+        particles.push({
+          x, y,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd,
+          life: 1,
+          color
+        });
+      }
+    }
+
+    function spawnBonus() {
+      if (bonuses.length >= 2) return;
+      const types = ["time", "hammer", "super", "shield"];
+      const type = types[Math.floor(Math.random() * types.length)];
+      const x = width * (0.2 + Math.random() * 0.6);
+      const y = height * (0.28 + Math.random() * 0.44);
+      bonuses.push({ type, x, y, r: 16, pulse: 0 });
+    }
+
+    function restoreTempPegs() {
+      let restored = false;
+      for (const p of pegs) {
+        if (p.tempBroken) {
+          p.alive = true;
+          p.tempBroken = false;
+          p.scale = 0.1;
+          restored = true;
+        }
+      }
+      if (restored) {
+        showToast("Çiviler geri geldi!");
+        playTone(440, 0.12, "sine", 0.08);
+      }
+    }
+
+    function endTurn() {
+      restoreTempPegs();
+      if (phase === "gameover") return;
+      const prev = currentPlayer;
+      currentPlayer = currentPlayer === 0 ? 1 : 0;
+      buffs[prev].shield = false;
+      phase = "aim";
+      aiming = false;
+      aimPointerId = null;
+      aiThinkTimer = 0.65;
+      resetTurnTimer();
+      updateUI();
+    }
+
+    function shootCoin(vx, vy) {
+      const b = buffs[currentPlayer];
+      const mult = b.superShot ? 1.35 : 1;
+      coin.vx = vx * mult;
+      coin.vy = vy * mult;
+      phase = "moving";
+      aiming = false;
+      aimPointerId = null;
+      playTone(220, 0.12, "sawtooth", 0.07);
+    }
+
+    function handleGoal(scorer) {
+      scores[scorer] += 1;
+      shake = 12;
+      spawnParticles(coin.x, coin.y, "#fde047", 28);
+      playTone(587, 0.14, "triangle", 0.12);
+      setTimeout(() => playTone(880, 0.22, "triangle", 0.12), 120);
+
+      for (const p of pegs) {
+        p.alive = true;
+        p.tempBroken = false;
+        p.scale = 1;
+      }
+      buffs[0].superShot = false;
+      buffs[1].superShot = false;
+
+      if (scores[scorer] >= WIN_SCORE) {
+        phase = "gameover";
+        showToast(scorer === 0 ? "P1 Kazandı!" : (mode === "ai" ? "AI Kazandı!" : "P2 Kazandı!"));
+      } else {
+        showToast(scorer === 0 ? "GOL! P1" : (mode === "ai" ? "GOL! AI" : "GOL! P2"));
+        currentPlayer = scorer === 0 ? 1 : 0;
+        resetCoinCenter();
+        phase = "aim";
+        aiThinkTimer = 0.75;
+        resetTurnTimer();
+      }
+      updateUI();
+    }
+
+    function updateUI() {
+      p1Pill.textContent = `P1: ${scores[0]}`;
+      p2Pill.textContent = `${mode === "ai" ? "AI" : "P2"}: ${scores[1]}`;
+      p1Pill.classList.toggle("active", currentPlayer === 0 && phase !== "gameover");
+      p2Pill.classList.toggle("active", currentPlayer === 1 && phase !== "gameover");
+
+      const b = buffs[currentPlayer];
+      const tags = [];
+      if (b.superShot) tags.push("⚡ Süper");
+      if (b.hammer) tags.push("🔨 Kırıcı");
+      if (b.shield) tags.push("🛡 Kalkan");
+      if (b.extraTimeNext > 0) tags.push(`⏱ +${b.extraTimeNext}s`);
+      buffsEl.innerHTML = tags.map(t => `<span class="buff-tag">${t}</span>`).join("");
+    }
+
+    function updateAI(dt) {
+      if (mode !== "ai" || currentPlayer !== 1 || phase !== "aim") return;
+      aiThinkTimer -= dt;
+      if (aiThinkTimer > 0) return;
+
+      const goal = getGoalRect(0);
+      const targetX = goal.x + goal.w * (0.25 + Math.random() * 0.5);
+      const targetY = goal.y + goal.h / 2;
+      const dx = targetX - coin.x;
+      const dy = targetY - coin.y;
+      const dist = Math.hypot(dx, dy) || 1;
+      const power = Math.min(17.5, Math.max(10.5, dist * 0.042));
+      shootCoin((dx / dist) * power, (dy / dist) * power);
+    }
+
+    function stepPhysics(dt) {
+      if (phase === "aim" && currentPlayer === 0 || (mode === "2p" && phase === "aim")) {
+        turnTimer -= dt;
+        const sec = Math.ceil(turnTimer);
+        if (sec < lastTickSec && sec > 0 && sec <= 3) {
+          playTone(920, 0.05, "square", 0.04);
+        }
+        lastTickSec = sec;
+        if (turnTimer <= 0) {
+          showToast("Süre Doldu!");
+          playTone(160, 0.2, "sawtooth", 0.08);
+          endTurn();
+        }
+      }
+
+      const ratio = Math.max(0, turnTimer / maxTurnTimer);
+      timerPill.textContent = `${Math.max(0, Math.ceil(turnTimer))}s`;
+      timerFill.style.width = `${ratio * 100}%`;
+      timerPill.classList.remove("warn", "danger");
+      if (ratio <= 0.3) {
+        timerPill.classList.add("danger");
+        timerFill.style.background = "#ef4444";
+      } else if (ratio <= 0.6) {
+        timerPill.classList.add("warn");
+        timerFill.style.background = "#f59e0b";
+      } else {
+        timerFill.style.background = "#22c55e";
+      }
+
+      bonusSpawnTimer -= dt;
+      if (bonusSpawnTimer <= 0) {
+        spawnBonus();
+        bonusSpawnTimer = 6.5 + Math.random() * 4;
+      }
+
+      for (const p of pegs) {
+        if (p.alive && p.scale < 1) {
+          p.scale = Math.min(1, p.scale + dt * 4.5);
+        }
+      }
+
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const pt = particles[i];
+        pt.x += pt.vx;
+        pt.y += pt.vy;
+        pt.vx *= 0.94;
+        pt.vy *= 0.94;
+        pt.life -= dt * 2.2;
+        if (pt.life <= 0) particles.splice(i, 1);
+      }
+
+      if (shake > 0) shake = Math.max(0, shake - dt * 32);
+
+      updateAI(dt);
+
+      if (phase !== "moving") return;
+
+      coin.x += coin.vx;
+      coin.y += coin.vy;
+      coin.vx *= 0.986;
+      coin.vy *= 0.986;
+
+      const speed = Math.hypot(coin.vx, coin.vy);
+      if (speed > 4) {
+        coin.trail.push({ x: coin.x, y: coin.y, alpha: buffs[currentPlayer].superShot ? 0.7 : 0.35 });
+        if (coin.trail.length > 14) coin.trail.shift();
+      }
+      for (const tr of coin.trail) tr.alpha *= 0.9;
+
+      // Duvarlar
+      if (coin.x - COIN_RADIUS < 0) {
+        coin.x = COIN_RADIUS;
+        coin.vx = Math.abs(coin.vx) * 0.84;
+        playTone(300, 0.05, "triangle", 0.05);
+      } else if (coin.x + COIN_RADIUS > width) {
+        coin.x = width - COIN_RADIUS;
+        coin.vx = -Math.abs(coin.vx) * 0.84;
+        playTone(300, 0.05, "triangle", 0.05);
+      }
+
+      // Kale kontrolü
+      const gTop = getGoalRect(1);
+      const gBot = getGoalRect(0);
+
+      if (coin.y - COIN_RADIUS < gTop.y + gTop.h && coin.x > gTop.x && coin.x < gTop.x + gTop.w) {
+        handleGoal(0);
+        return;
+      }
+      if (coin.y + COIN_RADIUS > gBot.y && coin.x > gBot.x && coin.x < gBot.x + gBot.w) {
+        handleGoal(1);
+        return;
+      }
+
+      if (coin.y - COIN_RADIUS < 0) {
+        coin.y = COIN_RADIUS;
+        coin.vy = Math.abs(coin.vy) * 0.84;
+      } else if (coin.y + COIN_RADIUS > height) {
+        coin.y = height - COIN_RADIUS;
+        coin.vy = -Math.abs(coin.vy) * 0.84;
+      }
+
+      // Bonus toplama
+      for (let i = bonuses.length - 1; i >= 0; i--) {
+        const b = bonuses[i];
+        b.pulse += dt * 4;
+        if (Math.hypot(coin.x - b.x, coin.y - b.y) < COIN_RADIUS + b.r) {
+          applyBonus(b.type);
+          spawnParticles(b.x, b.y, "#38bdf8", 16);
+          bonuses.splice(i, 1);
+        }
+      }
+
+      // Çivi çarpışmaları
+      const activeBuffs = buffs[currentPlayer];
+      for (const p of pegs) {
+        if (!p.alive) continue;
+        const dx = coin.x - p.x;
+        const dy = coin.y - p.y;
+        const dist = Math.hypot(dx, dy);
+        const minDist = COIN_RADIUS + PEG_RADIUS;
+        if (dist < minDist && dist > 0.001) {
+          if (activeBuffs.superShot) {
+            // Buldozer: çiviyi yıkıp geç, hız kaybetme
+            p.alive = false;
+            p.tempBroken = true;
+            shake = Math.max(shake, 6);
+            spawnParticles(p.x, p.y, "#facc15", 14);
+            playTone(140, 0.11, "sawtooth", 0.1);
+          } else if (activeBuffs.hammer) {
+            // Kalıcı çivi kırma
+            p.alive = false;
+            p.tempBroken = false;
+            activeBuffs.hammer = false;
+            shake = Math.max(shake, 5);
+            spawnParticles(p.x, p.y, "#fb923c", 14);
+            playTone(190, 0.12, "square", 0.09);
+            updateUI();
+          } else {
+            const nx = dx / dist;
+            const ny = dy / dist;
+            coin.x = p.x + nx * (minDist + 0.5);
+            coin.y = p.y + ny * (minDist + 0.5);
+            const dot = coin.vx * nx + coin.vy * ny;
+            if (dot < 0) {
+              coin.vx -= 1.88 * dot * nx;
+              coin.vy -= 1.88 * dot * ny;
+              coin.vx *= 0.9;
+              coin.vy *= 0.9;
+              playTone(640 + Math.random() * 220, 0.05, "triangle", 0.06);
+            }
+          }
+        }
+      }
+
+      if (Math.hypot(coin.vx, coin.vy) < 0.22) {
+        coin.vx = 0;
+        coin.vy = 0;
+        buffs[currentPlayer].superShot = false;
+        endTurn();
+      }
+    }
+
+    function applyBonus(type) {
+      playBonusSound();
+      if (type === "time") {
+        buffs[currentPlayer].extraTimeNext = 5;
+        turnTimer = Math.min(15, turnTimer + 5);
+        showToast("⏱ +5s Süre!");
+      } else if (type === "hammer") {
+        buffs[currentPlayer].hammer = true;
+        showToast("🔨 Çivi Kırma!");
+      } else if (type === "super") {
+        buffs[currentPlayer].superShot = true;
+        showToast("⚡ Süper Şut!");
+      } else if (type === "shield") {
+        buffs[currentPlayer].shield = true;
+        showToast("🛡 Kale Kalkanı!");
+      }
+      updateUI();
+    }
+
+    function drawField() {
+      ctx.save();
+      if (shake > 0) {
+        ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
+      }
+
+      // Zemin
+      const grad = ctx.createLinearGradient(0, 0, 0, height);
+      grad.addColorStop(0, "#157347");
+      grad.addColorStop(0.5, "#198754");
+      grad.addColorStop(1, "#146c43");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, width, height);
+
+      // Çizgiler
+      ctx.strokeStyle = "rgba(255,255,255,0.65)";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(10, 10, width - 20, height - 20);
+      ctx.beginPath();
+      ctx.moveTo(10, height / 2);
+      ctx.lineTo(width - 10, height / 2);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(width / 2, height / 2, Math.min(54, width * 0.16), 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Kaleler
+      [0, 1].forEach((pIdx) => {
+        const g = getGoalRect(pIdx);
+        ctx.fillStyle = buffs[pIdx].shield ? "rgba(34, 197, 94, 0.35)" : "rgba(255, 255, 255, 0.16)";
+        ctx.strokeStyle = buffs[pIdx].shield ? "#4ade80" : "#ffffff";
+        ctx.lineWidth = buffs[pIdx].shield ? 3 : 2;
+        ctx.fillRect(g.x, g.y, g.w, g.h);
+        ctx.strokeRect(g.x, g.y, g.w, g.h);
+      });
+
+      // Bonuslar
+      const iconMap = { time: "⏱", hammer: "🔨", super: "⚡", shield: "🛡" };
+      for (const b of bonuses) {
+        const r = b.r + Math.sin(b.pulse) * 2.5;
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, r, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
+        ctx.fill();
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = "#facc15";
+        ctx.stroke();
+        ctx.font = "16px system-ui";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(iconMap[b.type] || "★", b.x, b.y + 1);
+      }
+
+      // Çiviler
+      for (const p of pegs) {
+        if (!p.alive) continue;
+        const r = PEG_RADIUS * p.scale;
+        ctx.beginPath();
+        ctx.arc(p.x + 2, p.y + 3, r, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(0,0,0,0.35)";
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+        ctx.fillStyle = "#cbd5e1";
+        ctx.fill();
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = "#334155";
+        ctx.stroke();
+      }
+
+      // İz
+      for (const tr of coin.trail) {
+        ctx.beginPath();
+        ctx.arc(tr.x, tr.y, COIN_RADIUS * 0.7, 0, Math.PI * 2);
+        ctx.fillStyle = buffs[currentPlayer].superShot
+          ? `rgba(250, 204, 21, ${tr.alpha})`
+          : `rgba(255, 255, 255, ${tr.alpha})`;
+        ctx.fill();
+      }
+
+      // Nişan çizgisi
+      if (aiming && phase === "aim") {
+        const dx = aimStart.x - aimCurrent.x;
+        const dy = aimStart.y - aimCurrent.y;
+        const dist = Math.min(140, Math.hypot(dx, dy));
+        if (dist > 8) {
+          const ang = Math.atan2(dy, dx);
+          const tx = coin.x + Math.cos(ang) * dist;
+          const ty = coin.y + Math.sin(ang) * dist;
+          ctx.beginPath();
+          ctx.moveTo(coin.x, coin.y);
+          ctx.lineTo(tx, ty);
+          ctx.lineWidth = 4;
+          ctx.strokeStyle = dist > 95 ? "#ef4444" : dist > 55 ? "#facc15" : "#4ade80";
+          ctx.stroke();
+        }
+      }
+
+      // 1 TL Bozuk Para
+      ctx.beginPath();
+      ctx.arc(coin.x, coin.y, COIN_RADIUS, 0, Math.PI * 2);
+      ctx.fillStyle = "#e2e8f0";
+      ctx.fill();
+      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = "#eab308";
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(coin.x, coin.y, COIN_RADIUS * 0.62, 0, Math.PI * 2);
+      ctx.strokeStyle = "#94a3b8";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      ctx.fillStyle = "#0f172a";
+      ctx.font = "900 10px system-ui";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("1 TL", coin.x, coin.y + 0.5);
+
+      // Parçacıklar
+      for (const pt of particles) {
+        ctx.globalAlpha = Math.max(0, pt.life);
+        ctx.fillStyle = pt.color;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+
+      ctx.restore();
+    }
+
+    function getLocalPoint(e) {
+      const rect = canvas.getBoundingClientRect();
+      return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+    }
+
+    canvas.addEventListener("pointerdown", (e) => {
+      initAudio();
+      if (phase === "gameover") {
+        resetMatch();
+        return;
+      }
+      if (phase !== "aim") return;
+      if (mode === "ai" && currentPlayer === 1) return;
+
+      const pt = getLocalPoint(e);
+      aiming = true;
+      aimPointerId = e.pointerId;
+      aimStart = pt;
+      aimCurrent = pt;
+      canvas.setPointerCapture(e.pointerId);
+    });
+
+    canvas.addEventListener("pointermove", (e) => {
+      if (!aiming || e.pointerId !== aimPointerId) return;
+      aimCurrent = getLocalPoint(e);
+    });
+
+    function releaseAim(e) {
+      if (!aiming || e.pointerId !== aimPointerId) return;
+      const dx = aimStart.x - aimCurrent.x;
+      const dy = aimStart.y - aimCurrent.y;
+      const dist = Math.hypot(dx, dy);
+      aiming = false;
+      aimPointerId = null;
+      if (dist > 14) {
+        const power = Math.min(18, dist * 0.13);
+        const ang = Math.atan2(dy, dx);
+        shootCoin(Math.cos(ang) * power, Math.sin(ang) * power);
+      }
+    }
+
+    canvas.addEventListener("pointerup", releaseAim);
+    canvas.addEventListener("pointercancel", releaseAim);
+
+    modeAiBtn.addEventListener("click", () => {
+      mode = "ai";
+      modeAiBtn.classList.add("active");
+      mode2pBtn.classList.remove("active");
+      resetMatch();
+    });
+
+    mode2pBtn.addEventListener("click", () => {
+      mode = "2p";
+      mode2pBtn.classList.add("active");
+      modeAiBtn.classList.remove("active");
+      resetMatch();
+    });
+
+    soundBtn.addEventListener("click", () => {
+      soundEnabled = !soundEnabled;
+      soundBtn.classList.toggle("active", soundEnabled);
+      soundBtn.textContent = soundEnabled ? "🔊 Ses" : "🔇 Sessiz";
+      if (soundEnabled) initAudio();
+    });
+
+    resetBtn.addEventListener("click", resetMatch);
+
+    window.addEventListener("resize", resize);
+
+    resize();
+    resetTurnTimer();
+    updateUI();
+
+    let lastTime = performance.now();
+    function loop(now) {
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+      stepPhysics(dt);
+      drawField();
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+  })();
+  </script>
+</body>
+</html>
