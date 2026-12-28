@@ -639,16 +639,6 @@
         (function () {
             "use strict";
 
-            // Firebase Realtime Database / Auth yapılandırması
-            const __firebase_config = {
-                apiKey: "AIzaSyDoHHTg7FIJtlyHfP-1fFMWwJWtO5y960Q",
-                authDomain: "civili-futbol-d4e7e.firebaseapp.com",
-                databaseURL: "https://civili-futbol-d4e7e-default-rtdb.firebaseio.com/",
-                projectId: "civili-futbol-d4e7e",
-                appId: "1:655194770964:web:bc679e0d9e2edd955a2101"
-            };
-            window.__firebase_config = __firebase_config;
-
             // --- DÜNYA & FİZİK SABİTLERİ ---
             const WORLD_W = 480;
             const WORLD_H = 760;
@@ -670,7 +660,7 @@
             const GOAL_LEFT = FIELD.centerX - GOAL_WIDTH / 2;
             const GOAL_RIGHT = FIELD.centerX + GOAL_WIDTH / 2;
             const POST_RADIUS = 5.5;
-            const SHIELD_BAR_WIDTH = Math.round(GOAL_WIDTH * 0.2);
+            const SHIELD_BAR_WIDTH = Math.round(GOAL_WIDTH * 0.2); // İki yandan toplam %40 daraltır
 
             const COIN_RADIUS = 19;
             const NAIL_RADIUS = 4.6;
@@ -743,6 +733,15 @@
                 const onlineRoomPill = document.getElementById("online-room-pill");
                 const onlineRoomLabel = document.getElementById("online-room-label");
                 const onlineLeaveBtn = document.getElementById("online-leave-btn");
+
+	        // GitHub Pages'te gerçek online eşleşme için kendi Firebase web yapılandırmanızı girin (oda verisi Realtime Database'de tutulur):
+    		window.__firebase_config = {
+      		apiKey: "AIzaSyDoHHTg7FIJtlyHfP-1fFMWwJWtO5y960Q",
+      		authDomain: "civili-futbol-d4e7e.firebaseapp.com",
+      		databaseURL: "https://civili-futbol-d4e7e-default-rtdb.firebaseio.com/",
+     		projectId: "civili-futbol-d4e7e",
+      		appId: "1:655194770964:web:bc679e0d9e2edd955a2101"
+    		};
 
                 // --- SES MOTORU (WEB AUDIO API) ---
                 let audioCtx = null;
@@ -893,19 +892,8 @@
                     nails.push({ x: cx + 200, y: cy, r: NAIL_RADIUS, hitFlash: 0, broken: false, tempSmashed: false, scale: 1 });
                 }
 
-                // --- FIREBASE ENTEGRASYONU ---
-                function getFirebaseConfig() {
-                    const raw = (typeof window.__firebase_config !== "undefined" && window.__firebase_config)
-                        ? window.__firebase_config
-                        : __firebase_config;
-                    if (!raw) return null;
-                    if (typeof raw === "string") {
-                        try { return JSON.parse(raw); } catch (_) { return null; }
-                    }
-                    return raw;
-                }
-
-                const hasFirebaseConfig = !!getFirebaseConfig();
+                // --- OPSİYONEL FIREBASE (SADECE __firebase_config VARSA DİNAMİK YÜKLENİR) ---
+                const hasFirebaseConfig = (typeof window.__firebase_config !== "undefined" && window.__firebase_config);
                 let fbApi = null;
                 let db = null;
                 let auth = null;
@@ -917,21 +905,42 @@
                 let lastProcessedShotId = 0;
 
                 async function ensureFirebase() {
-                    const cfg = getFirebaseConfig();
-                    if (!cfg || !cfg.apiKey || !cfg.projectId) {
+                    if (!hasFirebaseConfig) {
                         throw new Error("Online mod için Firebase yapılandırması gerekir.");
                     }
                     if (currentUser && db && fbApi) return true;
                     try {
-                        const [appMod, authMod, fsMod] = await Promise.all([
+                        const [appMod, authMod, dbMod] = await Promise.all([
                             import("https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js"),
                             import("https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js"),
-                            import("https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js")
+                            import("https://www.gstatic.com/firebasejs/11.6.1/firebase-database.js")
                         ]);
-                        const app = appMod.getApps().length ? appMod.getApp() : appMod.initializeApp(cfg);
+                        const cfg = typeof window.__firebase_config === "string"
+                            ? JSON.parse(window.__firebase_config)
+                            : window.__firebase_config;
+                        const app = appMod.initializeApp(cfg);
                         auth = authMod.getAuth(app);
-                        db = fsMod.getFirestore(app);
-                        fbApi = fsMod;
+                        db = dbMod.getDatabase(app);
+                        // Realtime Database, oyunun kullandığı fonksiyon adlarına uyarlanır
+                        // (RTDB boş dizileri saklamaz, okurken geri eklenir)
+                        const wrap = (snap) => ({
+                            exists: () => snap.exists(),
+                            data: () => {
+                                const d = snap.val();
+                                if (d && d.state) {
+                                    d.state.brokenNails = d.state.brokenNails || [];
+                                    d.state.bonuses = d.state.bonuses || [];
+                                }
+                                return d;
+                            }
+                        });
+                        fbApi = {
+                            doc: (database, ...parts) => dbMod.ref(database, parts.join("/")),
+                            setDoc: (r, value) => dbMod.set(r, value),
+                            updateDoc: (r, value) => dbMod.update(r, value),
+                            getDoc: async (r) => wrap(await dbMod.get(r)),
+                            onSnapshot: (r, next, error) => dbMod.onValue(r, (snap) => next(wrap(snap)), error)
+                        };
                         if (typeof window.__initial_auth_token !== "undefined" && window.__initial_auth_token) {
                             const cred = await authMod.signInWithCustomToken(auth, window.__initial_auth_token);
                             currentUser = cred.user;
@@ -946,11 +955,7 @@
                 }
 
                 function getRoomRef(code) {
-                    const cfg = getFirebaseConfig();
-                    const appId = (typeof window.__app_id !== "undefined" && window.__app_id)
-                        ? window.__app_id
-                        : (cfg && cfg.projectId ? cfg.projectId : "civili-futbol-app");
-                    return fbApi.doc(db, "artifacts", appId, "public", "data", "rooms", code);
+                    return fbApi.doc(db, "rooms", code);
                 }
 
                 function generateRoomCode() {
@@ -1020,7 +1025,7 @@
                     resetTurnTimer();
                 }
 
-                async function syncStateToFirestore() {
+                async function syncStateToDatabase() {
                     if (gameMode !== "online" || !onlineRoomCode || onlineRole !== 1 || !db || !fbApi) return;
                     try {
                         await fbApi.updateDoc(getRoomRef(onlineRoomCode), {
@@ -1440,7 +1445,7 @@
                     updateUI();
                     updateBuffUI();
                     resetTurnTimer();
-                    if (gameMode === "online" && onlineRole === 1) syncStateToFirestore();
+                    if (gameMode === "online" && onlineRole === 1) syncStateToDatabase();
                     checkAITurn();
                 }
 
@@ -1488,7 +1493,7 @@
                         updateUI();
                         updateBuffUI();
                         resetTurnTimer();
-                        if (gameMode === "online" && onlineRole === 1) syncStateToFirestore();
+                        if (gameMode === "online" && onlineRole === 1) syncStateToDatabase();
                         checkAITurn();
                     }, 1700);
                 }
@@ -1505,6 +1510,7 @@
                         const nx = dx / dist;
                         const ny = dy / dist;
 
+                        // SÜPER ŞUT: Önündeki tüm çivileri sekmeden ve hız kaybetmeden yıkıp geçer
                         if (isNail && nailObj && powerShotActive) {
                             nailObj.tempSmashed = true;
                             nailObj.scale = 0;
@@ -1515,6 +1521,7 @@
                             return;
                         }
 
+                        // ÇİVİ KIRMA: Tek çiviyi kalıcı (gol olana dek) kırar
                         if (isNail && nailObj && buffs[currentTurn].nailBreaker) {
                             nailObj.broken = true;
                             buffs[currentTurn].nailBreaker = false;
@@ -1571,6 +1578,7 @@
                             coin.vy *= f;
                             coin.spin *= Math.pow(0.97, dt);
 
+                            // Bonus toplama
                             for (let i = bonuses.length - 1; i >= 0; i--) {
                                 const b = bonuses[i];
                                 if (Math.hypot(coin.x - b.x, coin.y - b.y) < coin.r + b.r) {
@@ -1579,16 +1587,19 @@
                                 }
                             }
 
+                            // Çiviler
                             for (let i = 0; i < nails.length; i++) {
                                 if (!nails[i].broken && !nails[i].tempSmashed) {
                                     resolveCircleCollision(nails[i].x, nails[i].y, nails[i].r, 0.8, true, nails[i]);
                                 }
                             }
 
+                            // Kale direkleri
                             for (let i = 0; i < goalPosts.length; i++) {
                                 resolveCircleCollision(goalPosts[i].x, goalPosts[i].y, goalPosts[i].r, 0.78, false, null);
                             }
 
+                            // Yan duvarlar
                             if (coin.x - coin.r < FIELD.left) {
                                 coin.x = FIELD.left + coin.r;
                                 coin.vx = Math.abs(coin.vx) * 0.78;
@@ -1599,6 +1610,7 @@
                                 playWallSound(Math.abs(coin.vx) / 10);
                             }
 
+                            // Üst kale (P2)
                             const topShield = buffs[2].shieldTurns > 0 ? SHIELD_BAR_WIDTH : 0;
                             const inTopGoalX = coin.x > (GOAL_LEFT + topShield + 3) && coin.x < (GOAL_RIGHT - topShield - 3);
                             if (!inTopGoalX) {
@@ -1615,6 +1627,7 @@
                                 return;
                             }
 
+                            // Alt kale (P1)
                             const botShield = buffs[1].shieldTurns > 0 ? SHIELD_BAR_WIDTH : 0;
                             const inBotGoalX = coin.x > (GOAL_LEFT + botShield + 3) && coin.x < (GOAL_RIGHT - botShield - 3);
                             if (!inBotGoalX) {
