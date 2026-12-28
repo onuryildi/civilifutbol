@@ -1772,12 +1772,16 @@
                 }
 
                 // --- DOKUNMATİK & FARE GİRİŞİ ---
+                // Online misafir (Kırmızı) sahayı 180° dönük görür, böylece o da yukarı atar
+                function isViewFlipped() {
+                    return gameMode === "online" && onlineRole === 2;
+                }
+
                 function getWorldPos(e) {
                     const rect = canvas.getBoundingClientRect();
-                    return {
-                        x: (e.clientX - rect.left) / scaleRatio,
-                        y: (e.clientY - rect.top) / scaleRatio
-                    };
+                    const x = (e.clientX - rect.left) / scaleRatio;
+                    const y = (e.clientY - rect.top) / scaleRatio;
+                    return isViewFlipped() ? { x: WORLD_W - x, y: WORLD_H - y } : { x, y };
                 }
 
                 canvas.addEventListener("pointerdown", function (e) {
@@ -2073,6 +2077,7 @@
                         ctx.font = Math.round(r * 1.05) + "px sans-serif";
                         ctx.textAlign = "center";
                         ctx.textBaseline = "middle";
+                        if (isViewFlipped()) ctx.rotate(Math.PI);
                         ctx.fillText(b.type.icon, 0, 1.5);
                         ctx.restore();
                     }
@@ -2176,7 +2181,7 @@
                         ctx.stroke();
                     }
 
-                    ctx.rotate(coin.angle);
+                    ctx.rotate(coin.angle + (isViewFlipped() ? Math.PI : 0));
                     const outerGrad = ctx.createRadialGradient(-5, -5, 2, 0, 0, coin.r);
                     outerGrad.addColorStop(0, "#fef08a");
                     outerGrad.addColorStop(0.55, "#eab308");
@@ -2224,9 +2229,11 @@
                         ctx.textBaseline = "middle";
                         ctx.strokeStyle = "rgba(10,25,16,0.9)";
                         ctx.lineWidth = 4;
-                        ctx.strokeText(ft.text, ft.x, ft.y);
+                        ctx.translate(ft.x, ft.y);
+                        if (isViewFlipped()) ctx.rotate(Math.PI);
+                        ctx.strokeText(ft.text, 0, 0);
                         ctx.fillStyle = ft.color;
-                        ctx.fillText(ft.text, ft.x, ft.y);
+                        ctx.fillText(ft.text, 0, 0);
                         ctx.restore();
                     }
                     for (const c of confetti) {
@@ -2250,6 +2257,10 @@
                     ctx.save();
                     if (screenShake > 0) {
                         ctx.translate((Math.random() - 0.5) * screenShake, (Math.random() - 0.5) * screenShake);
+                    }
+                    if (isViewFlipped()) {
+                        ctx.translate(WORLD_W, WORLD_H);
+                        ctx.rotate(Math.PI);
                     }
                     drawField();
                     drawGoal(true);
