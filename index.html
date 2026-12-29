@@ -820,8 +820,48 @@
                 function playTimeoutSound() {
                     playTone("sawtooth", 420, 240, 0.28, 0.16);
                 }
+                // Filtrelenmiş gürültü: tribün uğultusu ve file sesi için
+                function playNoise(freq, q, duration, volume, attack, delay = 0) {
+                    if (!soundEnabled) return;
+                    initAudio();
+                    if (!audioCtx) return;
+                    try {
+                        const now = audioCtx.currentTime + delay;
+                        const len = Math.ceil(audioCtx.sampleRate * duration);
+                        const buffer = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+                        const data = buffer.getChannelData(0);
+                        for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+
+                        const src = audioCtx.createBufferSource();
+                        const filter = audioCtx.createBiquadFilter();
+                        const gain = audioCtx.createGain();
+                        src.buffer = buffer;
+                        filter.type = "bandpass";
+                        filter.frequency.value = freq;
+                        filter.Q.value = q;
+                        gain.gain.setValueAtTime(0.001, now);
+                        gain.gain.exponentialRampToValueAtTime(volume, now + attack);
+                        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+                        src.connect(filter);
+                        filter.connect(gain);
+                        gain.connect(audioCtx.destination);
+                        src.start(now);
+                    } catch (_) {}
+                }
+
                 function playGoalSound() {
-                    [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => playTone("triangle", f, f, 0.32, 0.18, i * 0.09));
+                    // file hışırtısı
+                    playNoise(3200, 0.8, 0.25, 0.25, 0.01);
+                    // hakem düdüğü: kısa + uzun
+                    [[0.05, 0.14], [0.24, 0.42]].forEach(([at, dur]) => {
+                        playTone("square", 2350, 2350, dur, 0.07, at);
+                        playTone("square", 2420, 2420, dur, 0.07, at);
+                    });
+                    // tribün tezahüratı
+                    playNoise(700, 0.7, 1.7, 0.5, 0.35, 0.1);
+                    playNoise(1400, 1.2, 1.5, 0.25, 0.45, 0.2);
+                    // zafer melodisi
+                    [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => playTone("triangle", f, f, 0.32, 0.18, 0.55 + i * 0.09));
                 }
 
                 // --- OYUN DURUMU ---
