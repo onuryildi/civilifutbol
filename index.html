@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <title>Çivili Futbol (Bozuk Para Futbolu)</title>
+    <title>Pin Goal</title>
     <style>
         *, *::before, *::after {
             box-sizing: border-box;
@@ -433,9 +433,9 @@
             background: rgba(255, 255, 255, 0.12);
         }
 
-        .join-row { display: flex; gap: 6px; }
+        .join-row { display: flex; flex-direction: column; gap: 8px; }
         .room-input {
-            flex: 1;
+            width: 100%;
             height: 40px;
             border-radius: 10px;
             border: 1.5px solid rgba(255, 255, 255, 0.2);
@@ -520,10 +520,93 @@
             font-weight: 800;
             cursor: pointer;
         }
+
+        /* GİRİŞ EKRANI */
+        #intro-screen {
+            position: absolute;
+            inset: 0;
+            z-index: 50;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            overflow-y: auto;
+            padding: 24px 24px calc(24px + env(safe-area-inset-bottom));
+            text-align: center;
+            background:
+                radial-gradient(circle at 50% 30%, rgba(34, 197, 94, 0.28), transparent 60%),
+                repeating-linear-gradient(0deg, #0f3d24 0 48px, #0c3420 48px 96px);
+        }
+        .intro-inner { width: 100%; max-width: 300px; margin: auto; }
+        .intro-art { position: relative; width: 180px; height: 110px; margin: 0 auto 8px; }
+        .intro-nail {
+            position: absolute;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: radial-gradient(circle at 35% 35%, #f1f5f9, #64748b 50%, #0f172a);
+            box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.6), 4px 6px 4px rgba(0, 0, 0, 0.4);
+        }
+        .intro-coin {
+            position: absolute;
+            left: 62px;
+            top: 27px;
+            width: 56px;
+            height: 56px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 22px;
+            font-weight: 900;
+            color: #334155;
+            background: radial-gradient(circle at 40% 40%, #f8fafc, #cbd5e1 70%, #94a3b8);
+            border: 9px solid #eab308;
+            box-shadow: 5px 8px 8px rgba(0, 0, 0, 0.45);
+            animation: coinBounce 1.4s ease-in-out infinite;
+        }
+        @keyframes coinBounce {
+            0%, 100% { transform: translateY(0) rotate(-8deg); }
+            50% { transform: translateY(-14px) rotate(8deg); }
+        }
+        .intro-title {
+            margin: 0;
+            font-size: 52px;
+            font-weight: 900;
+            font-style: italic;
+            letter-spacing: 1px;
+            line-height: 1;
+            white-space: nowrap;
+            color: #fde047;
+            text-shadow: 0 5px 0 #b45309, 0 12px 24px rgba(0, 0, 0, 0.65);
+        }
+        .intro-sub { margin: 14px 0 26px; font-size: 13px; font-weight: 700; color: #bbf7d0; }
+        .intro-btns { display: flex; flex-direction: column; gap: 10px; }
+        .intro-btns .online-btn { height: 48px; font-size: 15px; }
+        #online-modal { z-index: 60; }
     </style>
 </head>
 <body>
     <div id="app">
+        <!-- GİRİŞ EKRANI -->
+        <section id="intro-screen">
+            <div class="intro-inner">
+                <div class="intro-art" aria-hidden="true">
+                    <span class="intro-nail" style="left: 8px; top: 20px;"></span>
+                    <span class="intro-nail" style="left: 30px; top: 78px;"></span>
+                    <span class="intro-nail" style="left: 160px; top: 20px;"></span>
+                    <span class="intro-nail" style="left: 138px; top: 78px;"></span>
+                    <span class="intro-coin">1</span>
+                </div>
+                <h1 class="intro-title">PIN GOAL</h1>
+                <p class="intro-sub">Parayı fırlat, çivileri aş, 5 golü ilk sen at!</p>
+                <div class="intro-btns">
+                    <button id="intro-ai" class="online-btn online-btn-join" type="button">🤖 Bilgisayara Karşı</button>
+                    <button id="intro-pvp" class="online-btn online-btn-create" type="button">👥 2 Oyuncu</button>
+                    <button id="intro-online" class="online-btn online-btn-cancel" type="button" style="margin-top: 0;">🌐 Online Maç</button>
+                </div>
+            </div>
+        </section>
+
         <!-- ÜST BAR -->
         <header id="top-bar">
             <div id="top-bar-inner">
@@ -574,6 +657,16 @@
                 </div>
             </div>
 
+            <div id="gameover-overlay" class="overlay interactive hidden">
+                <div class="gameover-card">
+                    <div class="trophy">🏆</div>
+                    <h2 id="winner-title" class="winner-title">Mavi Kazandı!</h2>
+                    <p id="winner-score" class="winner-score">5 - 2</p>
+                    <button id="btn-replay" class="btn-replay" type="button">Tekrar Oyna</button>
+                </div>
+            </div>
+        </main>
+
             <div id="online-modal" class="overlay interactive hidden">
                 <div class="online-card">
                     <h2 class="online-title">🌐 Online Maç</h2>
@@ -592,7 +685,7 @@
                         <div class="online-divider">VEYA</div>
                         <div class="join-row">
                             <input id="join-code-input" class="room-input" type="text" maxlength="4" placeholder="KOD" autocomplete="off" />
-                            <button id="btn-join-room" class="online-btn online-btn-join" style="width: auto; padding: 0 14px;" type="button">Katıl</button>
+                            <button id="btn-join-room" class="online-btn online-btn-join" type="button">Katıl</button>
                         </div>
                     </div>
 
@@ -609,16 +702,6 @@
                     <button id="btn-online-cancel" class="online-btn online-btn-cancel" type="button">Kapat</button>
                 </div>
             </div>
-
-            <div id="gameover-overlay" class="overlay interactive hidden">
-                <div class="gameover-card">
-                    <div class="trophy">🏆</div>
-                    <h2 id="winner-title" class="winner-title">Mavi Kazandı!</h2>
-                    <p id="winner-score" class="winner-score">5 - 2</p>
-                    <button id="btn-replay" class="btn-replay" type="button">Tekrar Oyna</button>
-                </div>
-            </div>
-        </main>
 
         <!-- ALT BAR -->
         <footer id="bottom-bar">
@@ -691,6 +774,7 @@
             function startGame() {
                 // --- DOM REFERANSLARI ---
                 const canvas = document.getElementById("gameCanvas");
+                const introScreen = document.getElementById("intro-screen");
                 const ctx = canvas.getContext("2d");
                 const fieldWrap = document.getElementById("field-wrap");
 
@@ -1090,6 +1174,7 @@
                             const data = snap.data();
                             if (data.status === "playing" && !onlineConnected) {
                                 onlineConnected = true;
+                                introScreen.classList.add("hidden");
                                 onlineModal.classList.add("hidden");
                                 onlineRoomPill.classList.remove("hidden");
                                 onlineRoomLabel.textContent = `Oda: ${code} (${onlineRole === 1 ? "Mavi" : "Kırmızı"})`;
@@ -1747,6 +1832,8 @@
                 }
 
                 function updateTurnTimer(dtSec) {
+                    // Giriş ekranı açıkken süre işlemez
+                    if (!introScreen.classList.contains("hidden")) return;
                     if (!turnTimerActive || isCoinMoving || isGoalCelebrating || isGameOver) return;
                     if (gameMode === "online" && !onlineConnected) return;
                     turnTimeLeft -= dtSec;
@@ -1925,6 +2012,10 @@
 
                 btnOnline.addEventListener("click", () => {
                     initAudio();
+                    if (!onlineConnected) {
+                        setGameMode("ai"); // bekleyen hamleleri durdur
+                        introScreen.classList.remove("hidden");
+                    }
                     onlineErrorEl.textContent = "";
                     onlineUnavailableView.classList.add("hidden");
                     onlineSetupView.classList.add("hidden");
@@ -1979,6 +2070,17 @@
                         }).catch(() => {});
                     }
                 });
+
+                // --- GİRİŞ EKRANI ---
+                function startFromIntro(modeButton) {
+                    introScreen.classList.add("hidden");
+                    resetGame();
+                    modeButton.click();
+                }
+                document.getElementById("intro-ai").addEventListener("click", () => startFromIntro(btnAi));
+                document.getElementById("intro-pvp").addEventListener("click", () => startFromIntro(btnPvp));
+                // Online: oyun rakip katılana kadar açılmaz
+                document.getElementById("intro-online").addEventListener("click", () => btnOnline.click());
 
                 // --- ÇİZİM ---
                 function drawField() {
