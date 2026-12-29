@@ -640,16 +640,16 @@
             "use strict";
 
             // --- DÜNYA & FİZİK SABİTLERİ ---
-            const WORLD_W = 480;
+            const WORLD_W = 528;
             const WORLD_H = 760;
             const ASPECT = WORLD_W / WORLD_H;
 
             const FIELD = {
-                left: 22,
-                right: WORLD_W - 22,
+                left: 46,
+                right: WORLD_W - 46,
                 top: 48,
                 bottom: WORLD_H - 48,
-                width: WORLD_W - 44,
+                width: WORLD_W - 92,
                 height: WORLD_H - 96,
                 centerX: WORLD_W / 2,
                 centerY: WORLD_H / 2
@@ -664,7 +664,8 @@
 
             const COIN_RADIUS = 19;
             const NAIL_RADIUS = 4.6;
-            const BONUS_RADIUS = 15;
+            const BONUS_RADIUS = 20;
+            const BONUS_LIFETIME_TURNS = 4; // bonus sahada kaç sıra kalsın
             const FRICTION = 0.985;
             const MIN_STOP_SPEED = 0.18;
             const MAX_DRAG_DIST = 140;
@@ -681,10 +682,10 @@
             ];
 
             const BONUS_TYPES = [
-                { id: "time",   icon: "⏱", label: "+5s Süre!",   color: "#38bdf8", border: "#7dd3fc", bg: "rgba(14,165,233,0.9)" },
+                { id: "time",   icon: "⏱️", label: "+5s Süre!",   color: "#38bdf8", border: "#7dd3fc", bg: "rgba(14,165,233,0.9)" },
                 { id: "break",  icon: "🔨", label: "Çivi Kırma!", color: "#fb923c", border: "#fed7aa", bg: "rgba(234,88,12,0.9)" },
                 { id: "power",  icon: "⚡", label: "Süper Şut!",  color: "#facc15", border: "#fef08a", bg: "rgba(202,138,4,0.92)" },
-                { id: "shield", icon: "🛡", label: "Kalkan!",     color: "#4ade80", border: "#bbf7d0", bg: "rgba(22,163,74,0.9)" }
+                { id: "shield", icon: "🛡️", label: "Kalkan!",     color: "#4ade80", border: "#bbf7d0", bg: "rgba(22,163,74,0.9)" }
             ];
 
             function startGame() {
@@ -830,6 +831,7 @@
                 let scoreP1 = 0;
                 let scoreP2 = 0;
                 let turnCount = 0;
+                let lastScorer = 0;
                 let isGoalCelebrating = false;
                 let isGameOver = false;
                 let isCoinMoving = false;
@@ -973,7 +975,7 @@
                         currentTurn,
                         turnCount,
                         brokenNails: nails.map((n, i) => (n.broken ? i : -1)).filter((i) => i >= 0),
-                        bonuses: bonuses.map((b) => ({ x: b.x, y: b.y, typeId: b.type.id })),
+                        bonuses: bonuses.map((b) => ({ x: b.x, y: b.y, typeId: b.type.id, born: b.born })),
                         buffs: { p1: { ...buffs[1] }, p2: { ...buffs[2] } },
                         isGameOver
                     };
@@ -1003,7 +1005,7 @@
                     if (Array.isArray(st.bonuses)) {
                         bonuses = st.bonuses.map((b) => {
                             const type = BONUS_TYPES.find((t) => t.id === b.typeId) || BONUS_TYPES[0];
-                            return { x: b.x, y: b.y, r: BONUS_RADIUS, type, pulseOffset: 0, scale: 1 };
+                            return { x: b.x, y: b.y, born: b.born || 0, r: BONUS_RADIUS, type, pulseOffset: 0, scale: 1 };
                         });
                     }
                     if (st.buffs) {
@@ -1058,7 +1060,12 @@
                                 lastProcessedShotId = data.lastShot.shotId;
                                 if (data.lastShot.activePlayer !== onlineRole && !isCoinMoving) {
                                     powerShotActive = !!data.lastShot.isSuperShot;
-                                    if (powerShotActive) playSuperBoomSound();
+                                    if (powerShotActive) {
+                                        // Rakip hakkını kullandı: burada da düş, yoksa state ile geri gelir
+                                        buffs[data.lastShot.activePlayer].superShot = false;
+                                        updateBuffUI();
+                                        playSuperBoomSound();
+                                    }
                                     else playFlickSound(0.75);
                                     coin.vx = data.lastShot.vx;
                                     coin.vy = data.lastShot.vy;
@@ -1325,7 +1332,7 @@
                         if (overlaps) continue;
 
                         const type = BONUS_TYPES[Math.floor(Math.random() * BONUS_TYPES.length)];
-                        bonuses.push({ x, y, r: BONUS_RADIUS, type, pulseOffset: Math.random() * Math.PI * 2, scale: 0 });
+                        bonuses.push({ x, y, born: turnCount, r: BONUS_RADIUS, type, pulseOffset: Math.random() * Math.PI * 2, scale: 0 });
                         return;
                     }
                 }
@@ -1437,6 +1444,7 @@
                 function advanceTurn() {
                     currentTurn = currentTurn === 1 ? 2 : 1;
                     turnCount++;
+                    bonuses = bonuses.filter((b) => turnCount - b.born < BONUS_LIFETIME_TURNS);
                     if (bonuses.length === 0 || (turnCount % 3 === 0 && bonuses.length < 2)) {
                         spawnBonus();
                     }
@@ -1460,9 +1468,13 @@
                     spawnConfetti();
                     screenShake = 10;
 
+                    lastScorer = scorer;
                     if (scorer === 1) scoreP1++;
                     else scoreP2++;
                     updateUI();
+                    // Gol yiyen oyuncunun bekleyen süper şutu iptal olur
+                    buffs[scorer === 1 ? 2 : 1].superShot = false;
+                    updateBuffUI();
 
                     goalSub.textContent = scorer === 1
                         ? "Mavi Gol Attı!"
@@ -1976,6 +1988,8 @@
                     ctx.strokeRect(FIELD.centerX - smallW / 2, FIELD.top, smallW, smallH);
                     ctx.strokeRect(FIELD.centerX - smallW / 2, FIELD.bottom - smallH, smallW, smallH);
 
+                    drawCrowd();
+
                     const corners = [
                         { x: FIELD.left, y: FIELD.top, sa: 0, ea: Math.PI / 2, dir: 1 },
                         { x: FIELD.right, y: FIELD.top, sa: Math.PI / 2, ea: Math.PI, dir: -1 },
@@ -1987,18 +2001,150 @@
                         ctx.arc(c.x, c.y, 16, c.sa, c.ea);
                         ctx.stroke();
 
-                        ctx.fillStyle = "#facc15";
-                        ctx.beginPath();
-                        ctx.moveTo(c.x, c.y);
-                        ctx.lineTo(c.x + c.dir * 16, c.y - 6);
-                        ctx.lineTo(c.x + c.dir * 16, c.y + 4);
-                        ctx.closePath();
-                        ctx.fill();
-                        ctx.fillStyle = "#e2e8f0";
-                        ctx.beginPath();
-                        ctx.arc(c.x, c.y, 3, 0, Math.PI * 2);
-                        ctx.fill();
+                        drawCornerFlag(c.x, c.y, c.dir);
                     }
+                }
+
+                // İki yan tribün: alt yarı Mavi, üst yarı Kırmızı taraftar; golde atan takım zıplar
+                function drawCrowd() {
+                    const now = performance.now() / 1000;
+                    const up = isViewFlipped() ? 1 : -1; // kafalar ekranda hep üstte
+                    const stand = FIELD.left - 3;
+                    const skins = ["#f1c27d", "#e0ac69", "#c68642", "#ffdbac"];
+                    const hairs = ["#2d1b0e", "#111827", "#a16207", "#d6b370", "#7c2d12"];
+                    const circle = (x, y, r, color) => {
+                        ctx.fillStyle = color;
+                        ctx.beginPath();
+                        ctx.arc(x, y, r, 0, Math.PI * 2);
+                        ctx.fill();
+                    };
+                    const line = (x1, y1, x2, y2, color, w) => {
+                        ctx.strokeStyle = color;
+                        ctx.lineWidth = w;
+                        ctx.beginPath();
+                        ctx.moveTo(x1, y1);
+                        ctx.lineTo(x2, y2);
+                        ctx.stroke();
+                    };
+                    ctx.save();
+                    ctx.lineCap = "round";
+
+                    // basamaklar (dıştaki daha koyu) ve sahaya bakan korkuluk
+                    for (let side = 0; side < 2; side++) {
+                        const left = side === 0;
+                        ctx.fillStyle = "#1e293b";
+                        ctx.fillRect(left ? 0 : WORLD_W - stand, FIELD.top, stand, FIELD.height);
+                        ctx.fillStyle = "#0f172a";
+                        ctx.fillRect(left ? 0 : WORLD_W - stand / 2, FIELD.top, stand / 2, FIELD.height);
+                        const rail = left ? stand - 1 : WORLD_W - stand + 1;
+                        line(rail, FIELD.centerY + 4, rail, FIELD.bottom - 2, "#60a5fa", 3);
+                        line(rail, FIELD.top + 2, rail, FIELD.centerY - 4, "#f87171", 3);
+                    }
+
+                    const rows = Math.floor(FIELD.height / 24);
+                    for (let side = 0; side < 2; side++) {
+                        for (let col = 0; col < 2; col++) {
+                            for (let i = 0; i < rows; i++) {
+                                const seed = i * 7 + col * 3 + side * 5;
+                                const inset = 11 + col * 20;
+                                const x = side === 0 ? inset : WORLD_W - inset;
+                                const baseY = FIELD.top + 14 + i * 24 + col * 9;
+                                if (baseY > FIELD.bottom - 10) continue;
+                                const blue = baseY > FIELD.centerY;
+                                const cheering = isGoalCelebrating && (lastScorer === 1) === blue;
+                                const jump = cheering
+                                    ? Math.abs(Math.sin(now * 11 + seed)) * 11
+                                    : Math.max(0, Math.sin(now * 2.5 + seed)) * 1.5;
+                                const y = baseY + up * jump;
+                                const main = blue ? "#2563eb" : "#dc2626";
+                                const light = blue ? "#93c5fd" : "#fca5a5";
+                                const skin = skins[seed % skins.length];
+
+                                // gövde: omuzları yuvarlak forma
+                                ctx.fillStyle = seed % 3 ? main : light;
+                                ctx.beginPath();
+                                ctx.ellipse(x, y - up * 3, 8, 6.5, 0, 0, Math.PI * 2);
+                                ctx.fill();
+                                // atkı
+                                if (seed % 3) line(x - 4, y + up * 1, x + 4, y + up * 1, "#ffffff", 2.2);
+                                // saç, kafa, gözler
+                                circle(x, y + up * 7, 5.2, hairs[seed % hairs.length]);
+                                circle(x, y + up * 5.6, 4.4, skin);
+                                circle(x - 1.6, y + up * 6, 0.8, "#111827");
+                                circle(x + 1.6, y + up * 6, 0.8, "#111827");
+
+                                if (cheering) { // kollar havada, ağız açık
+                                    circle(x, y + up * 3.6, 1.3, "#7f1d1d");
+                                    line(x - 6, y, x - 9, y + up * 11, skin, 2.5);
+                                    line(x + 6, y, x + 9, y + up * 11, skin, 2.5);
+                                }
+                                if (seed % 9 === 4) { // bazıları takım bayrağı sallar
+                                    const wave = Math.sin(now * (cheering ? 10 : 3) + seed) * 3;
+                                    const px = x + 6 + wave;
+                                    line(x + 5, y, px, y + up * 18, "#e2e8f0", 1.6);
+                                    ctx.fillStyle = main;
+                                    ctx.beginPath();
+                                    ctx.moveTo(px, y + up * 18);
+                                    ctx.lineTo(px - 11, y + up * 15 + wave);
+                                    ctx.lineTo(px - 1, y + up * 11);
+                                    ctx.closePath();
+                                    ctx.fill();
+                                }
+                            }
+                        }
+                    }
+                    ctx.restore();
+                }
+
+                function drawCornerFlag(x, y, dir) {
+                    const t = performance.now() / 180 + x * 0.05 + y * 0.03;
+                    const d = isViewFlipped() ? -dir : dir; // bayrak hep sahanın içine doğru dalgalanır
+                    const H = 30;
+                    ctx.save();
+                    ctx.translate(x, y);
+                    if (isViewFlipped()) ctx.rotate(Math.PI); // dönük görünümde de dik dursun
+
+                    // taban gölgesi
+                    ctx.fillStyle = "rgba(0,0,0,0.3)";
+                    ctx.beginPath();
+                    ctx.ellipse(d * 4, 2, 9, 3.5, 0, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    // direk: beyaz, kırmızı bantlı
+                    ctx.lineCap = "round";
+                    ctx.strokeStyle = "#f8fafc";
+                    ctx.lineWidth = 3;
+                    ctx.beginPath();
+                    ctx.moveTo(0, 0);
+                    ctx.lineTo(0, -H);
+                    ctx.stroke();
+                    ctx.lineCap = "butt";
+                    ctx.strokeStyle = "#ef4444";
+                    ctx.beginPath();
+                    ctx.moveTo(0, -5);
+                    ctx.lineTo(0, -10);
+                    ctx.stroke();
+
+                    // dalgalanan kumaş
+                    const w1 = Math.sin(t) * 2.5;
+                    const w2 = Math.sin(t + 1.6) * 2.5;
+                    const cloth = ctx.createLinearGradient(0, 0, d * 20, 0);
+                    cloth.addColorStop(0, "#fde047");
+                    cloth.addColorStop(1, "#f97316");
+                    ctx.fillStyle = cloth;
+                    ctx.beginPath();
+                    ctx.moveTo(d * 1, -H);
+                    ctx.quadraticCurveTo(d * 10, -H + w1, d * 21, -H + 6 + w2);
+                    ctx.quadraticCurveTo(d * 10, -H + 10 + w1, d * 1, -H + 13);
+                    ctx.closePath();
+                    ctx.fill();
+
+                    // direk başı
+                    ctx.fillStyle = "#facc15";
+                    ctx.beginPath();
+                    ctx.arc(0, -H - 1, 3, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.restore();
                 }
 
                 function drawGoal(isTop) {
@@ -2064,20 +2210,34 @@
                         if (r < 2) continue;
                         ctx.save();
                         ctx.translate(b.x, b.y);
+                        // Son sırasında yanıp söner: birazdan kaybolacak
+                        const lastTurn = turnCount - b.born >= BONUS_LIFETIME_TURNS - 1;
+                        const fade = lastTurn ? 0.35 + 0.65 * Math.abs(Math.sin(now * 6)) : 1;
+                        ctx.globalAlpha = fade;
+                        // Dışa yayılan halka: küçük ekranda bonusun yerini belli eder
+                        const wave = (now * 0.9 + b.pulseOffset) % 1;
+                        ctx.globalAlpha = (1 - wave) * fade;
+                        ctx.strokeStyle = b.type.border;
+                        ctx.lineWidth = 3;
+                        ctx.beginPath();
+                        ctx.arc(0, 0, r + 3 + wave * 12, 0, Math.PI * 2);
+                        ctx.stroke();
+                        ctx.globalAlpha = fade;
                         ctx.shadowColor = b.type.color;
-                        ctx.shadowBlur = 12;
+                        ctx.shadowBlur = 22;
                         ctx.fillStyle = b.type.bg;
                         ctx.beginPath();
                         ctx.arc(0, 0, r, 0, Math.PI * 2);
                         ctx.fill();
                         ctx.shadowBlur = 0;
-                        ctx.strokeStyle = b.type.border;
-                        ctx.lineWidth = 2.5;
+                        ctx.strokeStyle = "#ffffff";
+                        ctx.lineWidth = 3.5;
                         ctx.stroke();
-                        ctx.font = Math.round(r * 1.05) + "px sans-serif";
+                        ctx.font = Math.round(r * 1.2) + "px sans-serif";
                         ctx.textAlign = "center";
                         ctx.textBaseline = "middle";
                         if (isViewFlipped()) ctx.rotate(Math.PI);
+                        ctx.fillStyle = "#ffffff"; // düz sembol olarak çizilirse arka planla aynı renk olmasın
                         ctx.fillText(b.type.icon, 0, 1.5);
                         ctx.restore();
                     }
