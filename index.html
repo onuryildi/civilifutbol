@@ -103,26 +103,77 @@
             font-variant-numeric: tabular-nums;
         }
 
-        .buff-row {
+        /* AKTİF BONUS ŞERİDİ: yükseklik sabit, saha zıplamaz */
+        #buff-bar {
+            height: 38px;
             display: flex;
+            justify-content: space-between;
             align-items: center;
-            gap: 3px;
+            gap: 8px;
+            padding: 0 8px;
         }
+
+        .buff-row { display: flex; gap: 4px; min-width: 0; flex: 1; }
+        #p2-buffs { justify-content: flex-end; }
 
         .buff-chip {
-            font-size: 11px;
-            line-height: 1;
-            padding: 2px 4px;
-            border-radius: 5px;
             display: inline-flex;
             align-items: center;
-            justify-content: center;
-            border: 1px solid rgba(255, 255, 255, 0.25);
+            gap: 4px;
+            height: 30px;
+            padding: 0 8px;
+            border-radius: 8px;
+            border: 2px solid #fff;
+            color: #111827;
+            font-size: 12px;
+            font-weight: 900;
+            white-space: nowrap;
+            animation: buffPop 0.5s cubic-bezier(0.2, 1.8, 0.4, 1), buffGlow 1.1s ease-in-out 0.5s infinite;
         }
 
-        .buff-break { background: rgba(249, 115, 22, 0.35); border-color: #fb923c; }
-        .buff-power { background: rgba(250, 204, 21, 0.35); border-color: #fde047; }
-        .buff-shield { background: rgba(34, 197, 94, 0.35); border-color: #4ade80; }
+        .buff-chip b { font-size: 17px; }
+        .buff-extra { background: #7dd3fc; --glow: #38bdf8; }
+        .buff-break { background: #fb923c; --glow: #fb923c; }
+        .buff-power { background: #fde047; --glow: #fde047; }
+        .buff-shield { background: #4ade80; --glow: #4ade80; }
+
+        @keyframes buffPop { from { transform: scale(0.2); } to { transform: scale(1); } }
+        @keyframes buffGlow {
+            0%, 100% { box-shadow: 0 0 4px var(--glow); }
+            50% { box-shadow: 0 0 16px var(--glow); }
+        }
+
+        /* Dar ekranda bir oyuncuda 2+ bonus varsa sadece ikon */
+        @media (max-width: 480px) {
+            .buff-row.many .buff-chip span { display: none; }
+        }
+
+        /* BONUS ALINDI KARTI */
+        #bonus-banner {
+            position: absolute;
+            top: 18%;
+            left: 50%;
+            transform: translateX(-50%);
+            pointer-events: none;
+            text-align: center;
+            padding: 10px 18px;
+            border-radius: 14px;
+            background: rgba(10, 25, 16, 0.94);
+            border: 3px solid var(--glow, #fff);
+            box-shadow: 0 0 24px var(--glow, #fff);
+            width: max-content;
+            max-width: 90%;
+            z-index: 4;
+        }
+        #bonus-banner.hidden { display: none; }
+        #bonus-banner.show { animation: bannerIn 0.4s cubic-bezier(0.2, 1.6, 0.4, 1); }
+        #bonus-title { font-size: 20px; font-weight: 900; color: var(--glow, #fff); }
+        #bonus-desc { font-size: 12px; font-weight: 700; color: #fff; margin-top: 2px; }
+        @keyframes bannerIn { from { transform: translateX(-50%) scale(0.3); } to { transform: translateX(-50%) scale(1); } }
+
+        @media (prefers-reduced-motion: reduce) {
+            .buff-chip, #bonus-banner.show { animation: none; }
+        }
 
         #turn-center {
             display: flex;
@@ -234,6 +285,8 @@
             padding: 0 8px 4px 8px;
             z-index: 5;
         }
+
+        .action-group { margin-left: auto; }
 
         .mode-group {
             display: flex;
@@ -492,6 +545,30 @@
             line-height: 1.45;
             margin-bottom: 12px;
         }
+        /* EMOJİ: sadece online maçta */
+        #emoji-bar { display: flex; gap: 4px; }
+        #emoji-bar.hidden { display: none; }
+        #emoji-bar button {
+            width: 36px; height: 36px; font-size: 20px; padding: 0;
+            border-radius: 10px; cursor: pointer;
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.18);
+        }
+        #emoji-bar button:disabled { opacity: 0.4; }
+        .emoji-pop {
+            position: absolute; left: 50%; pointer-events: none; z-index: 14;
+            font-size: 72px; line-height: 1; transform: translateX(-50%);
+            animation: emojiPop 2s ease-out forwards;
+        }
+        .emoji-pop.mine { bottom: 14%; }
+        .emoji-pop.theirs { top: 14%; }
+        @keyframes emojiPop {
+            0% { transform: translateX(-50%) scale(0.2); opacity: 0; }
+            15% { transform: translateX(-50%) scale(1.3); opacity: 1; }
+            30%, 75% { transform: translateX(-50%) scale(1); opacity: 1; }
+            100% { transform: translate(-50%, -40px) scale(1); opacity: 0; }
+        }
+
         #online-room-pill {
             position: absolute;
             top: 8px;
@@ -614,7 +691,6 @@
                     <span class="dot dot-blue"></span>
                     <span class="p-label">Mavi</span>
                     <span id="score-p1" class="p-score">0</span>
-                    <div id="p1-buffs" class="buff-row"></div>
                 </div>
 
                 <div id="turn-center">
@@ -623,7 +699,6 @@
                 </div>
 
                 <div id="p2-pill" class="player-pill">
-                    <div id="p2-buffs" class="buff-row"></div>
                     <span id="score-p2" class="p-score">0</span>
                     <span id="p2-label" class="p-label">YZ</span>
                     <span class="dot dot-red"></span>
@@ -632,11 +707,20 @@
             <div id="timer-bar-track">
                 <div id="timer-bar-fill"></div>
             </div>
+            <div id="buff-bar">
+                <div id="p1-buffs" class="buff-row"></div>
+                <div id="p2-buffs" class="buff-row"></div>
+            </div>
         </header>
 
         <!-- SAHA -->
         <main id="field-wrap">
             <canvas id="gameCanvas"></canvas>
+
+            <div id="bonus-banner" class="hidden" role="status">
+                <div id="bonus-title"></div>
+                <div id="bonus-desc"></div>
+            </div>
 
             <div id="online-room-pill" class="hidden">
                 <span id="online-room-label">Oda: ----</span>
@@ -705,15 +789,23 @@
 
         <!-- ALT BAR -->
         <footer id="bottom-bar">
-            <div class="mode-group">
+            <div class="mode-group" style="display: none;">
                 <button id="btn-ai" class="btn active-mode" type="button">🤖 YZ</button>
                 <button id="btn-pvp" class="btn" type="button">👥 2P</button>
                 <button id="btn-online" class="btn" type="button">🌐 Online</button>
             </div>
 
+            <div id="emoji-bar" class="hidden">
+                <button type="button">😂</button>
+                <button type="button">😎</button>
+                <button type="button">😡</button>
+                <button type="button">😭</button>
+                <button type="button">👏</button>
+            </div>
+
             <div class="action-group">
                 <button id="btn-sound" class="btn btn-icon sound-on" type="button" aria-label="Sesi Aç/Kapat">🔊</button>
-                <button id="btn-reset" class="btn btn-icon" type="button" aria-label="Sıfırla">🔄 Sıfırla</button>
+                <button id="btn-exit" class="btn btn-icon" type="button">🚪 Çıkış</button>
             </div>
         </footer>
     </div>
@@ -754,7 +846,6 @@
             const MAX_DRAG_DIST = 140;
             const MAX_POWER = 25;
             const TURN_TIME_LIMIT = 10;
-            const MAX_TIME_LIMIT = 15;
             const WIN_SCORE = 5;
 
             const goalPosts = [
@@ -765,7 +856,7 @@
             ];
 
             const BONUS_TYPES = [
-                { id: "time",   icon: "⏱️", label: "+5s Süre!",   color: "#38bdf8", border: "#7dd3fc", bg: "rgba(14,165,233,0.9)" },
+                { id: "extra",  icon: "+1", label: "Ek Atış!",    color: "#38bdf8", border: "#7dd3fc", bg: "rgba(14,165,233,0.9)" },
                 { id: "break",  icon: "🔨", label: "Çivi Kırma!", color: "#fb923c", border: "#fed7aa", bg: "rgba(234,88,12,0.9)" },
                 { id: "power",  icon: "⚡", label: "Süper Şut!",  color: "#facc15", border: "#fef08a", bg: "rgba(202,138,4,0.92)" },
                 { id: "shield", icon: "🛡️", label: "Kalkan!",     color: "#4ade80", border: "#bbf7d0", bg: "rgba(22,163,74,0.9)" }
@@ -801,7 +892,6 @@
                 const btnPvp = document.getElementById("btn-pvp");
                 const btnOnline = document.getElementById("btn-online");
                 const btnSound = document.getElementById("btn-sound");
-                const btnReset = document.getElementById("btn-reset");
                 const btnReplay = document.getElementById("btn-replay");
 
                 const onlineModal = document.getElementById("online-modal");
@@ -982,8 +1072,8 @@
                 let screenShake = 0;
 
                 const buffs = {
-                    1: { nailBreaker: false, superShot: false, shieldTurns: 0 },
-                    2: { nailBreaker: false, superShot: false, shieldTurns: 0 }
+                    1: { nailBreaker: false, superShot: false, shieldTurns: 0, extraShot: false },
+                    2: { nailBreaker: false, superShot: false, shieldTurns: 0, extraShot: false }
                 };
 
                 const coin = {
@@ -1177,10 +1267,21 @@
                                 introScreen.classList.add("hidden");
                                 onlineModal.classList.add("hidden");
                                 onlineRoomPill.classList.remove("hidden");
+                                emojiBar.classList.remove("hidden");
                                 onlineRoomLabel.textContent = `Oda: ${code} (${onlineRole === 1 ? "Mavi" : "Kırmızı"})`;
                                 if (data.state) applySerializedState(data.state);
                                 else resetTurnTimer();
                             }
+                            const { emoji, ...rest } = data;
+                            if (emoji && emoji.id !== lastEmojiId) {
+                                lastEmojiId = emoji.id;
+                                if (emoji.from !== onlineRole && onlineConnected) showEmoji(String(emoji.icon).slice(0, 4), false);
+                            }
+                            // Sadece emoji değiştiyse oyun durumunu tekrar uygulama (süre sıfırlanmasın)
+                            const sig = JSON.stringify(rest);
+                            if (sig === lastRoomSig) return;
+                            lastRoomSig = sig;
+
                             if (data.lastShot && data.lastShot.shotId > lastProcessedShotId) {
                                 lastProcessedShotId = data.lastShot.shotId;
                                 if (data.lastShot.activePlayer !== onlineRole && !isCoinMoving) {
@@ -1209,7 +1310,36 @@
                     );
                 }
 
+                // --- EMOJİ ---
+                const emojiBar = document.getElementById("emoji-bar");
+                let lastEmojiId = 0;
+                let lastRoomSig = "";
+
+                function showEmoji(icon, mine) {
+                    const el = document.createElement("div");
+                    el.className = "emoji-pop " + (mine ? "mine" : "theirs");
+                    el.textContent = icon; // textContent: odadan gelen veri HTML olarak işlenmez
+                    fieldWrap.appendChild(el);
+                    setTimeout(() => el.remove(), 2000);
+                }
+
+                emojiBar.addEventListener("click", (e) => {
+                    const btn = e.target.closest("button");
+                    if (!btn || !onlineConnected || !onlineRoomCode) return;
+                    const icon = btn.textContent;
+                    showEmoji(icon, true);
+                    fbApi.updateDoc(getRoomRef(onlineRoomCode), {
+                        emoji: { from: onlineRole, icon, id: Date.now() }
+                    }).catch(() => {});
+                    // Spam olmasın: 2 saniye bekleme
+                    const all = emojiBar.querySelectorAll("button");
+                    all.forEach((b) => (b.disabled = true));
+                    setTimeout(() => all.forEach((b) => (b.disabled = false)), 2000);
+                });
+
                 function leaveOnlineRoom(switchToAi) {
+                    emojiBar.classList.add("hidden");
+                    lastRoomSig = "";
                     if (onlineUnsubscribe) { onlineUnsubscribe(); onlineUnsubscribe = null; }
                     onlineRoomCode = null;
                     onlineRole = 0;
@@ -1350,15 +1480,43 @@
                 }
 
                 function updateBuffUI() {
+                    const chip = (cls, icon, text) => `<div class="buff-chip ${cls}"><b>${icon}</b><span>${text}</span></div>`;
                     const render = (el, b) => {
                         let html = "";
-                        if (b.nailBreaker) html += '<span class="buff-chip buff-break" title="Çivi Kırma">🔨</span>';
-                        if (b.superShot) html += '<span class="buff-chip buff-power" title="Süper Şut">⚡</span>';
-                        if (b.shieldTurns > 0) html += '<span class="buff-chip buff-shield" title="Kale Kalkanı">🛡</span>';
-                        el.innerHTML = html;
+                        let count = 0;
+                        if (b.extraShot) { html += chip("buff-extra", "+1", "Atış"); count++; }
+                        if (b.nailBreaker) { html += chip("buff-break", "🔨", "Çivi Kır"); count++; }
+                        if (b.superShot) { html += chip("buff-power", "⚡", "Süper Şut"); count++; }
+                        if (b.shieldTurns > 0) { html += chip("buff-shield", "🛡️", "Kalkan"); count++; }
+                        el.classList.toggle("many", count > 1);
+                        // Sadece değişince yeniden çiz, yoksa animasyon her sırada tekrar başlar
+                        if (el.dataset.html !== html) {
+                            el.dataset.html = html;
+                            el.innerHTML = html;
+                        }
                     };
                     render(p1BuffsEl, buffs[1]);
                     render(p2BuffsEl, buffs[2]);
+                }
+
+                let bannerTimeout = null;
+                function showBonusBanner(type) {
+                    const desc = {
+                        extra: "Bu atıştan sonra bir kez daha atacaksın",
+                        break: "Çarptığın ilk çivi kırılacak",
+                        power: "Sıradaki şutun çok daha güçlü",
+                        shield: "Rakibin atışında kalen korunacak"
+                    };
+                    const el = document.getElementById("bonus-banner");
+                    const who = currentTurn === 1 ? "Mavi" : (gameMode === "ai" ? "Bilgisayar" : "Kırmızı");
+                    document.getElementById("bonus-title").textContent = type.icon + " " + type.label;
+                    document.getElementById("bonus-desc").textContent = who + ": " + desc[type.id];
+                    el.style.setProperty("--glow", type.color);
+                    el.classList.remove("hidden", "show");
+                    void el.offsetWidth; // animasyonu baştan başlat
+                    el.classList.add("show");
+                    clearTimeout(bannerTimeout);
+                    bannerTimeout = setTimeout(() => el.classList.add("hidden"), 1800);
                 }
 
                 function updateTimerUI() {
@@ -1465,13 +1623,11 @@
                 function collectBonus(b) {
                     playBonusSound();
                     spawnSparks(b.x, b.y, b.type.color, 12);
-                    addFloatingText(b.x, b.y - 10, b.type.label, b.type.border);
+                    showBonusBanner(b.type);
 
                     const p = currentTurn;
-                    if (b.type.id === "time") {
-                        turnTimeLeft = Math.min(MAX_TIME_LIMIT, turnTimeLeft + 5);
-                        lastTickSecond = Math.ceil(turnTimeLeft);
-                        updateTimerUI();
+                    if (b.type.id === "extra") {
+                        buffs[p].extraShot = true;
                     } else if (b.type.id === "break") {
                         buffs[p].nailBreaker = true;
                     } else if (b.type.id === "power") {
@@ -1512,7 +1668,9 @@
                     coinTrail = [];
                 }
 
+                let goalTimeout = null;
                 function resetGame() {
+                    clearTimeout(goalTimeout);
                     if (aiTimeout) { clearTimeout(aiTimeout); aiTimeout = null; }
                     if (toastTimeout) { clearTimeout(toastTimeout); toastTimeout = null; }
                     scoreP1 = 0;
@@ -1526,10 +1684,11 @@
                     confetti = [];
                     floatingTexts = [];
                     bonuses = [];
-                    buffs[1] = { nailBreaker: false, superShot: false, shieldTurns: 0 };
-                    buffs[2] = { nailBreaker: false, superShot: false, shieldTurns: 0 };
+                    buffs[1] = { nailBreaker: false, superShot: false, shieldTurns: 0, extraShot: false };
+                    buffs[2] = { nailBreaker: false, superShot: false, shieldTurns: 0, extraShot: false };
                     buildNails();
                     goalOverlay.classList.add("hidden");
+                    document.getElementById("bonus-banner").classList.add("hidden");
                     gameoverOverlay.classList.add("hidden");
                     timeoutOverlay.classList.add("hidden");
                     resetCoin();
@@ -1566,6 +1725,18 @@
                     advanceTurn();
                 }
 
+                // +1 Atış: sıra karşıya geçmeden aynı oyuncu tekrar atar
+                function grantExtraShot() {
+                    buffs[currentTurn].extraShot = false;
+                    powerShotActive = false;
+                    coinTrail = [];
+                    addFloatingText(coin.x, coin.y - 24, "BİR ATIŞ DAHA!", "#7dd3fc");
+                    updateBuffUI();
+                    resetTurnTimer();
+                    if (gameMode === "online" && onlineRole === 1) syncStateToDatabase();
+                    checkAITurn();
+                }
+
                 function advanceTurn() {
                     currentTurn = currentTurn === 1 ? 2 : 1;
                     turnCount++;
@@ -1599,6 +1770,8 @@
                     updateUI();
                     // Gol yiyen oyuncunun bekleyen süper şutu iptal olur
                     buffs[scorer === 1 ? 2 : 1].superShot = false;
+                    buffs[1].extraShot = false; // gol olunca ek atış hakkı düşer
+                    buffs[2].extraShot = false;
                     updateBuffUI();
 
                     goalSub.textContent = scorer === 1
@@ -1606,7 +1779,7 @@
                         : (gameMode === "ai" ? "Bilgisayar Gol Attı!" : "Kırmızı Gol Attı!");
                     goalOverlay.classList.remove("hidden");
 
-                    setTimeout(() => {
+                    goalTimeout = setTimeout(() => {
                         goalOverlay.classList.add("hidden");
                         isGoalCelebrating = false;
 
@@ -1788,9 +1961,13 @@
                             coin.spin = 0;
                             isCoinMoving = false;
                             restoreTempSmashedNails();
-                            const opponent = currentTurn === 1 ? 2 : 1;
-                            if (buffs[opponent].shieldTurns > 0) buffs[opponent].shieldTurns--;
-                            advanceTurn();
+                            if (buffs[currentTurn].extraShot) {
+                                grantExtraShot();
+                            } else {
+                                const opponent = currentTurn === 1 ? 2 : 1;
+                                if (buffs[opponent].shieldTurns > 0) buffs[opponent].shieldTurns--;
+                                advanceTurn();
+                            }
                         }
                     }
 
@@ -2046,18 +2223,22 @@
                     onlineModal.classList.add("hidden");
                     if (gameMode === "online" && !onlineConnected) leaveOnlineRoom(true);
                 });
-                onlineLeaveBtn.addEventListener("click", () => leaveOnlineRoom(true));
+                onlineLeaveBtn.addEventListener("click", () => exitToMenu());
 
-                btnReset.addEventListener("click", () => {
-                    initAudio();
-                    resetGame();
-                    if (gameMode === "online" && onlineRole === 1 && onlineRoomCode && fbApi) {
-                        fbApi.updateDoc(getRoomRef(onlineRoomCode), {
-                            state: serializeState(),
-                            forceReset: true,
-                            updatedAt: Date.now()
-                        }).catch(() => {});
-                    }
+                // --- ÇIKIŞ: ana ekrana dön (yanlışlıkla basmaya karşı iki dokunuş) ---
+                const btnExit = document.getElementById("btn-exit");
+                let exitTimeout = null;
+                function exitToMenu() {
+                    clearTimeout(exitTimeout);
+                    btnExit.textContent = "🚪 Çıkış";
+                    leaveOnlineRoom(false);
+                    setGameMode("ai"); // bekleyen hamleleri durdurur ve oyunu sıfırlar
+                    introScreen.classList.remove("hidden");
+                }
+                btnExit.addEventListener("click", () => {
+                    if (btnExit.textContent === "Emin misin?") return exitToMenu();
+                    btnExit.textContent = "Emin misin?";
+                    exitTimeout = setTimeout(() => { btnExit.textContent = "🚪 Çıkış"; }, 2500);
                 });
                 btnReplay.addEventListener("click", () => {
                     initAudio();
@@ -2375,7 +2556,7 @@
                         ctx.strokeStyle = "#ffffff";
                         ctx.lineWidth = 3.5;
                         ctx.stroke();
-                        ctx.font = Math.round(r * 1.2) + "px sans-serif";
+                        ctx.font = "900 " + Math.round(r * 1.2) + "px system-ui, sans-serif";
                         ctx.textAlign = "center";
                         ctx.textBaseline = "middle";
                         if (isViewFlipped()) ctx.rotate(Math.PI);
@@ -2481,6 +2662,36 @@
                         ctx.beginPath();
                         ctx.arc(0, 0, coin.r + 4.5, 0, Math.PI * 2);
                         ctx.stroke();
+                    }
+
+                    // Aktif bonuslar paranın çevresinde döner
+                    const mine = buffs[currentTurn];
+                    const active = [];
+                    if (mine.extraShot) active.push(BONUS_TYPES[0]);
+                    if (mine.nailBreaker) active.push(BONUS_TYPES[1]);
+                    if (mine.superShot || powerShotActive) active.push(BONUS_TYPES[2]);
+                    if (mine.shieldTurns > 0) active.push(BONUS_TYPES[3]);
+                    if (active.length && !isGameOver) {
+                        const t = performance.now() / 1000;
+                        active.forEach((type, i) => {
+                            ctx.save();
+                            ctx.strokeStyle = type.color;
+                            ctx.shadowColor = type.color;
+                            ctx.shadowBlur = 14;
+                            ctx.lineWidth = 3;
+                            ctx.beginPath();
+                            ctx.arc(0, 0, coin.r + 9 + i * 5 + Math.sin(t * 6) * 1.5, 0, Math.PI * 2);
+                            ctx.stroke();
+                            const a = t * 2.5 + (i * Math.PI * 2) / active.length;
+                            ctx.translate(Math.cos(a) * (coin.r + 19), Math.sin(a) * (coin.r + 19));
+                            if (isViewFlipped()) ctx.rotate(Math.PI);
+                            ctx.font = "900 16px system-ui, sans-serif";
+                            ctx.textAlign = "center";
+                            ctx.textBaseline = "middle";
+                            ctx.fillStyle = "#ffffff";
+                            ctx.fillText(type.icon, 0, 0);
+                            ctx.restore();
+                        });
                     }
 
                     ctx.rotate(coin.angle + (isViewFlipped() ? Math.PI : 0));
