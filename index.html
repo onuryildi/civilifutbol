@@ -1283,6 +1283,8 @@
                     onlineErrorEl.textContent = "Odaya yazılamadı.";
                 });
 
+                const mySeat = (code) => fbApi.doc(db, "rooms", code, "players", currentUser.uid);
+
                 function renderLobby() {
                     const line = (t) => team[t].name + ` takım (${members(t).length}/${room.size}): ` + (members(t).map(([, p]) => p.name).join(", ") || "boş");
                     document.getElementById("lobby-list").textContent = line(1) + "\n" + line(2);
@@ -1333,6 +1335,7 @@
                             }
                         });
                         fbApi = {
+                            onDisconnect: (r) => dbMod.onDisconnect(r),
                             doc: (database, ...parts) => dbMod.ref(database, parts.join("/")),
                             setDoc: (r, value) => dbMod.set(r, value),
                             updateDoc: (r, value) => dbMod.update(r, value),
@@ -1458,6 +1461,11 @@
                             }
                             const me = data.players && data.players[currentUser.uid];
                             if (me) onlineRole = me.team;
+                            else if (!isHost && data.status === "waiting") {
+                                leaveOnlineRoom(true);
+                                alert("Bağlantın koptu, odadan çıkarıldın. Tekrar katılabilirsin.");
+                                return;
+                            }
                             coinKind = COINS[data.coinType] || COINS[0];
                             if (data.colors) {
                                 applyKits(data.colors.p1, data.colors.p2);
@@ -1466,6 +1474,7 @@
                             renderLobby();
                             if (data.status === "playing" && !onlineConnected) {
                                 onlineConnected = true;
+                                if (!isHost) fbApi.onDisconnect(mySeat(code)).cancel();
                                 introScreen.classList.add("hidden");
                                 onlineModal.classList.add("hidden");
                                 onlineRoomPill.classList.remove("hidden");
@@ -1548,6 +1557,7 @@
                     coinKind = COINS[myCoin];
                     if (onlineUnsubscribe) { onlineUnsubscribe(); onlineUnsubscribe = null; }
                     if (onlineRoomCode && fbApi && currentUser && room) {
+                        if (!isHost) fbApi.onDisconnect(mySeat(onlineRoomCode)).cancel();
                         write(isHost ? { status: "closed" } : { ["players/" + currentUser.uid]: null });
                     }
                     room = null;
@@ -1652,6 +1662,7 @@
                         onlineWaitingView.classList.remove("hidden");
                         createdRoomCodeEl.textContent = code;
 
+                        await fbApi.onDisconnect(mySeat(code)).remove();
                         await fbApi.updateDoc(ref, {
                             "colors/p2": guestKit,
                             ["players/" + currentUser.uid]: old || { name: myName(), team: myTeam, at: Date.now() },
