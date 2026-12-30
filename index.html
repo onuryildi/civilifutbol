@@ -69,14 +69,14 @@
         }
 
         .player-pill.active-p1 {
-            border-color: #60a5fa;
-            background: rgba(59, 130, 246, 0.22);
+            border-color: var(--p1l, #60a5fa);
+            background: rgba(255, 255, 255, 0.12);
             box-shadow: 0 0 10px rgba(59, 130, 246, 0.3);
         }
 
         .player-pill.active-p2 {
-            border-color: #f87171;
-            background: rgba(239, 68, 68, 0.22);
+            border-color: var(--p2l, #f87171);
+            background: rgba(255, 255, 255, 0.12);
             box-shadow: 0 0 10px rgba(239, 68, 68, 0.3);
         }
 
@@ -87,8 +87,8 @@
             flex-shrink: 0;
         }
 
-        .dot-blue { background: #60a5fa; box-shadow: 0 0 6px #60a5fa; }
-        .dot-red { background: #f87171; box-shadow: 0 0 6px #f87171; }
+        .dot-blue { background: var(--p1l, #60a5fa); box-shadow: 0 0 6px var(--p1l, #60a5fa); }
+        .dot-red { background: var(--p2l, #f87171); box-shadow: 0 0 6px var(--p2l, #f87171); }
 
         .p-label {
             font-size: 11px;
@@ -104,7 +104,27 @@
         }
 
         /* AKTİF BONUS ŞERİDİ: yükseklik sabit, saha zıplamaz */
+        #time-warning {
+            position: absolute;
+            inset: 3px 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 8px;
+            background: #dc2626;
+            border: 2px solid #fff;
+            color: #fff;
+            font-size: 14px;
+            font-weight: 900;
+            white-space: nowrap;
+            animation: warnFlash 0.5s ease-in-out infinite;
+        }
+        #time-warning.hidden { display: none; }
+        @keyframes warnFlash { 50% { background: #7f1d1d; box-shadow: 0 0 16px #ef4444; } }
+        @media (prefers-reduced-motion: reduce) { #time-warning { animation: none; } }
+
         #buff-bar {
+            position: relative;
             height: 38px;
             display: flex;
             justify-content: space-between;
@@ -655,6 +675,22 @@
             text-shadow: 0 5px 0 #b45309, 0 12px 24px rgba(0, 0, 0, 0.65);
         }
         .intro-sub { margin: 14px 0 26px; font-size: 13px; font-weight: 700; color: #bbf7d0; }
+        .kit-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+        .kit-row > span { font-size: 12px; font-weight: 800; color: #e2e8f0; }
+        .kit-swatches { display: flex; gap: 5px; }
+        .kit-swatches button {
+            width: 32px; height: 32px; padding: 0; border-radius: 9px; cursor: pointer;
+            border: 2px solid rgba(255, 255, 255, 0.25); font-size: 17px; color: #fff;
+        }
+        .kit-swatches button[aria-pressed="true"] { border: 3px solid #fff; transform: scale(1.12); }
+        .ball-arrow {
+            position: absolute; top: 35px; width: 40px; height: 40px; border-radius: 50%; cursor: pointer;
+            border: 0; background: rgba(255, 255, 255, 0.14); color: #fff; font-size: 26px; line-height: 1;
+        }
+        .shirt-pick { display: flex; align-items: center; justify-content: center; gap: 22px; margin-bottom: 4px; }
+        .shirt-pick .ball-arrow { position: static; }
+        .ball-name { margin: 0 0 14px; font-size: 12px; font-weight: 800; color: #e2e8f0; }
+        #kit-pick { margin: -10px 0 18px; }
         .intro-btns { display: flex; flex-direction: column; gap: 10px; }
         .intro-btns .online-btn { height: 48px; font-size: 15px; }
         #online-modal { z-index: 60; }
@@ -665,15 +701,28 @@
         <!-- GİRİŞ EKRANI -->
         <section id="intro-screen">
             <div class="intro-inner">
-                <div class="intro-art" aria-hidden="true">
+                <div class="intro-art">
                     <span class="intro-nail" style="left: 8px; top: 20px;"></span>
                     <span class="intro-nail" style="left: 30px; top: 78px;"></span>
                     <span class="intro-nail" style="left: 160px; top: 20px;"></span>
                     <span class="intro-nail" style="left: 138px; top: 78px;"></span>
-                    <span class="intro-coin">1</span>
+                    <span class="intro-coin" id="coin-preview" aria-hidden="true">1</span>
+                    <button type="button" class="ball-arrow" id="ball-prev" aria-label="Önceki top" style="left: -44px;">‹</button>
+                    <button type="button" class="ball-arrow" id="ball-next" aria-label="Sonraki top" style="right: -44px;">›</button>
                 </div>
+                <div class="ball-name" id="ball-name" aria-live="polite"></div>
                 <h1 class="intro-title">PIN GOAL</h1>
                 <p class="intro-sub">Parayı fırlat, çivileri aş, 5 golü ilk sen at!</p>
+                <div id="kit-pick">
+                    <div class="shirt-pick">
+                        <button type="button" class="ball-arrow" id="kit-prev" aria-label="Önceki forma">‹</button>
+                        <svg id="shirt-preview" viewBox="0 0 64 60" width="72" height="68" aria-hidden="true">
+                            <path d="M20 4 L4 14 L10 27 L17 24 V56 H47 V24 L54 27 L60 14 L44 4 C41 14 23 14 20 4 Z" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/>
+                        </svg>
+                        <button type="button" class="ball-arrow" id="kit-next" aria-label="Sonraki forma">›</button>
+                    </div>
+                    <div class="ball-name" id="kit-name" aria-live="polite"></div>
+                </div>
                 <div class="intro-btns">
                     <button id="intro-ai" class="online-btn online-btn-join" type="button">🤖 Bilgisayara Karşı</button>
                     <button id="intro-pvp" class="online-btn online-btn-create" type="button">👥 2 Oyuncu</button>
@@ -687,7 +736,7 @@
             <div id="top-bar-inner">
                 <div id="p1-pill" class="player-pill active-p1">
                     <span class="dot dot-blue"></span>
-                    <span class="p-label">Mavi</span>
+                    <span id="p1-label" class="p-label">Mavi</span>
                     <span id="score-p1" class="p-score">0</span>
                 </div>
 
@@ -706,6 +755,7 @@
                 <div id="timer-bar-fill"></div>
             </div>
             <div id="buff-bar">
+                <div id="time-warning" class="hidden" role="alert"></div>
                 <div id="p1-buffs" class="buff-row"></div>
                 <div id="online-room-pill" class="hidden">
                 <span id="online-room-label">Oda: ----</span>
@@ -763,7 +813,7 @@
                     <!-- Firebase varsa gösterilecek oda oluşturma / katılma ekranı -->
                     <div id="online-setup-view" class="hidden">
                         <p class="online-sub">Oda koduyla arkadaşınla farklı telefondan oyna</p>
-                        <button id="btn-create-room" class="online-btn online-btn-create" type="button">➕ Oda Oluştur (Mavi)</button>
+                        <button id="btn-create-room" class="online-btn online-btn-create" type="button">➕ Oda Oluştur</button>
                         <div class="online-divider">VEYA</div>
                         <div class="join-row">
                             <input id="join-code-input" class="room-input" type="text" maxlength="4" placeholder="KOD" autocomplete="off" />
@@ -902,6 +952,89 @@
                 const createdRoomCodeEl = document.getElementById("created-room-code");
                 const btnCopyCode = document.getElementById("btn-copy-code");
                 const btnOnlineCancel = document.getElementById("btn-online-cancel");
+
+                // --- FORMA RENKLERİ ---
+                const KITS = [
+                    { name: "Mavi", to: "Maviye", main: "#2563eb", light: "#93c5fd" },
+                    { name: "Kırmızı", to: "Kırmızıya", main: "#dc2626", light: "#fca5a5" },
+                    { name: "Sarı", to: "Sarıya", main: "#ca8a04", light: "#fde047" },
+                    { name: "Mor", to: "Mora", main: "#7c3aed", light: "#c4b5fd" },
+                    { name: "Turuncu", to: "Turuncuya", main: "#ea580c", light: "#fdba74" },
+                    { name: "Pembe", to: "Pembeye", main: "#db2777", light: "#f9a8d4" }
+                ];
+                let myKit = 0;
+                let rivalKit = 1;
+                const team = { 1: KITS[0], 2: KITS[1] };
+
+                // --- PARA SEÇİMİ (sadece görünüm, fizik aynı) ---
+                const COINS = [
+                    { name: "1 Türk lirası", big: "1", small: "TL", outer: ["#fef08a", "#eab308", "#854d0e"], inner: ["#f8fafc", "#cbd5e1", "#64748b"] },
+                    { name: "50 kuruş", big: "50", small: "KR", outer: ["#f8fafc", "#cbd5e1", "#64748b"], inner: ["#fef08a", "#eab308", "#a16207"] },
+                    { name: "25 kuruş", big: "25", small: "KR", outer: ["#f8fafc", "#cbd5e1", "#475569"], inner: ["#ffffff", "#e2e8f0", "#94a3b8"] },
+                    { name: "5 kuruş", big: "5", small: "KR", outer: ["#fed7aa", "#c2703d", "#7c2d12"], inner: ["#ffedd5", "#e0915a", "#9a4a1f"] },
+                    { name: "Altın", big: "★", small: "", outer: ["#fef9c3", "#facc15", "#a16207"], inner: ["#fef08a", "#eab308", "#ca8a04"] },
+                    { name: "Futbol topu", emoji: "⚽" },
+                    { name: "Basket topu", emoji: "🏀" },
+                    { name: "Voleybol topu", emoji: "🏐" },
+                    { name: "Beyzbol topu", emoji: "⚾" },
+                    { name: "Softbol topu", emoji: "🥎" },
+                    { name: "Bilardo topu", emoji: "🎱" },
+                    { name: "Dünya", emoji: "🌍" },
+                    { name: "Ay", emoji: "🌕" },
+                    { name: "Nazar boncuğu", emoji: "🧿" },
+                    { name: "Gazoz kapağı", cap: true, big: "★", small: "GAZOZ", outer: ["#fca5a5", "#dc2626", "#7f1d1d"], inner: ["#ffffff", "#f1f5f9", "#cbd5e1"] },
+                    { name: "Kalp", big: "♥", small: "", outer: ["#ef4444", "#ef4444", "#b91c1c"], inner: ["#ffffff", "#fecaca", "#fecaca"] },
+                    { name: "Yıldız", big: "★", small: "", outer: ["#3b82f6", "#3b82f6", "#1d4ed8"], inner: ["#ffffff", "#bfdbfe", "#bfdbfe"] },
+                    { name: "Taç", big: "♛", small: "", outer: ["#a855f7", "#a855f7", "#7e22ce"], inner: ["#ffffff", "#e9d5ff", "#e9d5ff"] },
+                    { name: "Yonca", big: "♣", small: "", outer: ["#22c55e", "#22c55e", "#15803d"], inner: ["#ffffff", "#bbf7d0", "#bbf7d0"] },
+                    { name: "Kar tanesi", big: "❄\uFE0E", small: "", outer: ["#38bdf8", "#38bdf8", "#0369a1"], inner: ["#ffffff", "#e0f2fe", "#e0f2fe"] },
+                    { name: "Gülen yüz", big: ":)", small: "", outer: ["#fbbf24", "#fbbf24", "#d97706"], inner: ["#ffffff", "#fef3c7", "#fef3c7"] }
+                ];
+                let myCoin = 0;
+                let coinKind = COINS[0];
+
+                function showBall() {
+                    const c = COINS[myCoin];
+                    const el = document.getElementById("coin-preview");
+                    el.textContent = c.emoji || c.big;
+                    el.style.background = c.emoji ? "transparent"
+                        : `radial-gradient(circle, ${c.inner[0]}, ${c.inner[1]} 70%, ${c.inner[2]})`;
+                    el.style.border = c.emoji ? "0" : `9px ${c.cap ? "dashed" : "solid"} ${c.outer[1]}`;
+                    el.style.boxShadow = c.emoji ? "none" : "";
+                    el.style.fontSize = c.emoji ? "50px" : "22px";
+                    document.getElementById("ball-name").textContent = c.name;
+                }
+                function changeBall(step) {
+                    myCoin = (myCoin + step + COINS.length) % COINS.length;
+                    coinKind = COINS[myCoin];
+                    showBall();
+                }
+                document.getElementById("ball-prev").addEventListener("click", () => changeBall(-1));
+                document.getElementById("ball-next").addEventListener("click", () => changeBall(1));
+                showBall();
+
+                function applyKits(k1, k2) {
+                    team[1] = KITS[k1] || KITS[0];
+                    team[2] = KITS[k2] || KITS[1];
+                    const root = document.documentElement.style;
+                    root.setProperty("--p1l", team[1].light);
+                    root.setProperty("--p2l", team[2].light);
+                    document.getElementById("p1-label").textContent = team[1].name;
+                }
+
+                function showKit() {
+                    document.querySelector("#shirt-preview path").setAttribute("fill", KITS[myKit].main);
+                    document.getElementById("kit-name").textContent = KITS[myKit].name;
+                }
+                function changeKit(step) {
+                    myKit = (myKit + step + KITS.length) % KITS.length;
+                    rivalKit = myKit === 1 ? 0 : 1; // rakibe otomatik farklı renk
+                    showKit();
+                    applyKits(myKit, rivalKit);
+                }
+                document.getElementById("kit-prev").addEventListener("click", () => changeKit(-1));
+                document.getElementById("kit-next").addEventListener("click", () => changeKit(1));
+                showKit();
                 const onlineErrorEl = document.getElementById("online-error");
                 const onlineRoomPill = document.getElementById("online-room-pill");
                 const onlineRoomLabel = document.getElementById("online-room-label");
@@ -1189,7 +1322,9 @@
                         brokenNails: nails.map((n, i) => (n.broken ? i : -1)).filter((i) => i >= 0),
                         bonuses: bonuses.map((b) => ({ x: b.x, y: b.y, typeId: b.type.id, born: b.born })),
                         buffs: { p1: { ...buffs[1] }, p2: { ...buffs[2] } },
-                        isGameOver
+                        isGameOver,
+                        strikes: { ...strikes },
+                        forfeit
                     };
                 }
 
@@ -1224,10 +1359,14 @@
                         if (st.buffs.p1) buffs[1] = { ...st.buffs.p1 };
                         if (st.buffs.p2) buffs[2] = { ...st.buffs.p2 };
                     }
-                    if (st.isGameOver && !isGameOver) {
+                    if (st.strikes) strikes = { ...st.strikes };
+                    forfeit = st.forfeit || 0;
+                    if (st.isGameOver && forfeit) {
+                        showForfeit(forfeit);
+                    } else if (st.isGameOver && !isGameOver) {
                         isGameOver = true;
                         pauseTurnTimer();
-                        winnerTitle.textContent = scoreP1 >= WIN_SCORE ? "Mavi Kazandı! 🎉" : "Kırmızı Kazandı! 🎉";
+                        winnerTitle.textContent = team[scoreP1 >= WIN_SCORE ? 1 : 2].name + " Kazandı! 🎉";
                         winnerScore.textContent = scoreP1 + " - " + scoreP2;
                         gameoverOverlay.classList.remove("hidden");
                     } else if (!st.isGameOver && isGameOver) {
@@ -1244,6 +1383,7 @@
                     try {
                         await fbApi.updateDoc(getRoomRef(onlineRoomCode), {
                             state: serializeState(),
+                            forceReset: false,
                             updatedAt: Date.now()
                         });
                     } catch (_) {}
@@ -1260,13 +1400,18 @@
                                 return;
                             }
                             const data = snap.data();
+                            coinKind = COINS[data.coinType] || COINS[0];
+                            if (data.colors) {
+                                applyKits(data.colors.p1, data.colors.p2);
+                                p2Label.textContent = team[2].name;
+                            }
                             if (data.status === "playing" && !onlineConnected) {
                                 onlineConnected = true;
                                 introScreen.classList.add("hidden");
                                 onlineModal.classList.add("hidden");
                                 onlineRoomPill.classList.remove("hidden");
                                 emojiBar.classList.remove("hidden");
-                                onlineRoomLabel.textContent = `Oda: ${code} (${onlineRole === 1 ? "Mavi" : "Kırmızı"})`;
+                                onlineRoomLabel.textContent = `Oda: ${code} (${team[onlineRole].name})`;
                                 if (data.state) applySerializedState(data.state);
                                 else resetTurnTimer();
                             }
@@ -1284,6 +1429,7 @@
                                 lastProcessedShotId = data.lastShot.shotId;
                                 if (data.lastShot.activePlayer !== onlineRole && !isCoinMoving) {
                                     powerShotActive = !!data.lastShot.isSuperShot;
+                                    strikes["p" + data.lastShot.activePlayer] = 0;
                                     if (powerShotActive) {
                                         // Rakip hakkını kullandı: burada da düş, yoksa state ile geri gelir
                                         buffs[data.lastShot.activePlayer].superShot = false;
@@ -1338,6 +1484,8 @@
                 function leaveOnlineRoom(switchToAi) {
                     emojiBar.classList.add("hidden");
                     lastRoomSig = "";
+                    applyKits(myKit, rivalKit);
+                    coinKind = COINS[myCoin];
                     if (onlineUnsubscribe) { onlineUnsubscribe(); onlineUnsubscribe = null; }
                     onlineRoomCode = null;
                     onlineRole = 0;
@@ -1359,7 +1507,7 @@
                         btnAi.classList.remove("active-mode");
                         btnPvp.classList.remove("active-mode");
                         btnOnline.classList.add("active-mode");
-                        p2Label.textContent = "Kırmızı";
+                        p2Label.textContent = team[2].name;
                         onlineRoomCode = code;
                         onlineRole = 1;
                         onlineConnected = false;
@@ -1372,6 +1520,8 @@
                             status: "waiting",
                             state: serializeState(),
                             lastShot: null,
+                            colors: { p1: myKit, p2: rivalKit },
+                            coinType: myCoin,
                             updatedAt: Date.now()
                         });
 
@@ -1407,18 +1557,22 @@
                             onlineErrorEl.textContent = "Bu oda dolu.";
                             return;
                         }
+                        const hostKit = data.colors ? data.colors.p1 : 0;
+                        const guestKit = myKit !== hostKit ? myKit : (rivalKit !== hostKit ? rivalKit : (hostKit + 1) % KITS.length);
+                        applyKits(hostKit, guestKit);
                         resetGame();
                         gameMode = "online";
                         btnAi.classList.remove("active-mode");
                         btnPvp.classList.remove("active-mode");
                         btnOnline.classList.add("active-mode");
-                        p2Label.textContent = "Kırmızı";
+                        p2Label.textContent = team[2].name;
                         onlineRoomCode = code;
                         onlineRole = 2;
                         onlineConnected = false;
                         lastProcessedShotId = data.lastShot ? (data.lastShot.shotId || 0) : 0;
 
                         await fbApi.updateDoc(ref, {
+                            "colors/p2": guestKit,
                             guestUid: currentUser.uid,
                             status: "playing",
                             updatedAt: Date.now()
@@ -1462,18 +1616,18 @@
                         if (gameMode === "online") {
                             turnBadge.textContent = onlineRole === 1 ? "Sıra: Sen" : "Rakibin sırası...";
                         } else {
-                            turnBadge.textContent = "Sıra: Mavi";
+                            turnBadge.textContent = "Sıra: " + team[1].name;
                         }
-                        turnBadge.style.background = "#2563eb";
+                        turnBadge.style.background = team[1].main;
                     } else {
                         p1Pill.classList.remove("active-p1");
                         p2Pill.classList.add("active-p2");
                         if (gameMode === "online") {
                             turnBadge.textContent = onlineRole === 2 ? "Sıra: Sen" : "Rakibin sırası...";
                         } else {
-                            turnBadge.textContent = gameMode === "ai" ? "Sıra: Bilgisayar" : "Sıra: Kırmızı";
+                            turnBadge.textContent = gameMode === "ai" ? "Sıra: Bilgisayar" : "Sıra: " + team[2].name;
                         }
-                        turnBadge.style.background = "#dc2626";
+                        turnBadge.style.background = team[2].main;
                     }
                 }
 
@@ -1506,7 +1660,7 @@
                         shield: "Rakibin atışında kalen korunacak"
                     };
                     const el = document.getElementById("bonus-banner");
-                    const who = currentTurn === 1 ? "Mavi" : (gameMode === "ai" ? "Bilgisayar" : "Kırmızı");
+                    const who = currentTurn === 1 ? team[1].name : (gameMode === "ai" ? "Bilgisayar" : team[2].name);
                     document.getElementById("bonus-title").textContent = type.icon + " " + type.label;
                     document.getElementById("bonus-desc").textContent = who + ": " + desc[type.id];
                     el.style.setProperty("--glow", type.color);
@@ -1522,6 +1676,16 @@
                     const ratio = Math.max(0, Math.min(1, turnTimeLeft / TURN_TIME_LIMIT));
 
                     timerBadge.textContent = secs + "s";
+                    // Son 3 saniyede üst barda uyarı
+                    const warn = document.getElementById("time-warning");
+                    const show = turnTimerActive && !isGameOver && secs > 0 && turnTimeLeft <= 3;
+                    warn.classList.toggle("hidden", !show);
+                    if (show) {
+                        const rival = (gameMode === "online" && currentTurn !== onlineRole) || (gameMode === "ai" && currentTurn === 2);
+                        const text = rival ? "⏰ Rakibin süresi bitiyor: "
+                            : (strikes["p" + currentTurn] ? "⚠️ At, yoksa yenilirsin! " : "⏰ Süre bitiyor! ");
+                        warn.textContent = text + secs;
+                    }
                     timerBarFill.style.width = (ratio * 100) + "%";
                     timerBadge.classList.remove("warning", "danger", "paused");
 
@@ -1540,6 +1704,7 @@
                 }
 
                 function resetTurnTimer() {
+                    overtime = 0;
                     turnTimeLeft = TURN_TIME_LIMIT;
                     lastTickSecond = Math.ceil(TURN_TIME_LIMIT);
                     turnTimerActive = !isCoinMoving && !isGoalCelebrating && !isGameOver;
@@ -1677,6 +1842,8 @@
                     turnCount = 0;
                     isGoalCelebrating = false;
                     isGameOver = false;
+                    strikes = { p1: 0, p2: 0 };
+                    forfeit = 0;
                     aiThinking = false;
                     particles = [];
                     confetti = [];
@@ -1702,8 +1869,24 @@
                     btnAi.classList.toggle("active-mode", mode === "ai");
                     btnPvp.classList.toggle("active-mode", mode === "pvp");
                     btnOnline.classList.toggle("active-mode", mode === "online");
-                    p2Label.textContent = mode === "ai" ? "YZ" : "Kırmızı";
+                    p2Label.textContent = mode === "ai" ? "YZ" : team[2].name;
                     if (mode !== "online") resetGame();
+                }
+
+                // --- HÜKMEN YENİLGİ: üst üste 2 kez süre kaçıran kaybeder ---
+                let strikes = { p1: 0, p2: 0 };
+                let forfeit = 0; // hükmen yenilen oyuncu (0 = yok)
+                let overtime = 0; // oda kurucusu yanıt vermezse misafirin beklediği süre
+
+                function showForfeit(loser) {
+                    const name = (n) => n === 1 ? team[1].name : (gameMode === "ai" ? "Bilgisayar" : team[2].name);
+                    forfeit = loser;
+                    isGameOver = true;
+                    pauseTurnTimer();
+                    timeoutOverlay.classList.add("hidden");
+                    winnerTitle.textContent = name(loser === 1 ? 2 : 1) + " Kazandı!";
+                    winnerScore.textContent = name(loser) + " 2 kez süreyi kaçırdı, hükmen yenildi";
+                    gameoverOverlay.classList.remove("hidden");
                 }
 
                 function handleTurnTimeout() {
@@ -1713,9 +1896,16 @@
                     aiThinking = false;
                     playTimeoutSound();
 
+                    if (++strikes["p" + currentTurn] >= 2) {
+                        showForfeit(currentTurn);
+                        if (gameMode === "online" && onlineRole === 1) syncStateToDatabase();
+                        return;
+                    }
+
                     timeoutSub.textContent = currentTurn === 1
-                        ? (gameMode === "ai" ? "Sıra Bilgisayara Geçti" : "Sıra Kırmızıya Geçti")
-                        : "Sıra Maviye Geçti";
+                        ? (gameMode === "ai" ? "Sıra Bilgisayara Geçti" : "Sıra " + team[2].to + " Geçti")
+                        : "Sıra " + team[1].to + " Geçti";
+                    timeoutSub.textContent += ". Bir daha kaçıran hükmen yenilir!";
                     timeoutOverlay.classList.remove("hidden");
                     if (toastTimeout) clearTimeout(toastTimeout);
                     toastTimeout = setTimeout(() => timeoutOverlay.classList.add("hidden"), 1250);
@@ -1773,8 +1963,8 @@
                     updateBuffUI();
 
                     goalSub.textContent = scorer === 1
-                        ? "Mavi Gol Attı!"
-                        : (gameMode === "ai" ? "Bilgisayar Gol Attı!" : "Kırmızı Gol Attı!");
+                        ? team[1].name + " Gol Attı!"
+                        : (gameMode === "ai" ? "Bilgisayar Gol Attı!" : team[2].name + " Gol Attı!");
                     goalOverlay.classList.remove("hidden");
 
                     goalTimeout = setTimeout(() => {
@@ -1785,8 +1975,8 @@
                             isGameOver = true;
                             pauseTurnTimer();
                             winnerTitle.textContent = scoreP1 >= WIN_SCORE
-                                ? "Mavi Kazandı! 🎉"
-                                : (gameMode === "ai" ? "Bilgisayar Kazandı!" : "Kırmızı Kazandı! 🎉");
+                                ? team[1].name + " Kazandı! 🎉"
+                                : (gameMode === "ai" ? "Bilgisayar Kazandı!" : team[2].name + " Kazandı! 🎉");
                             winnerScore.textContent = scoreP1 + " - " + scoreP2;
                             gameoverOverlay.classList.remove("hidden");
                             return;
@@ -2020,7 +2210,18 @@
                     if (turnTimeLeft <= 0) {
                         turnTimeLeft = 0;
                         updateTimerUI();
-                        if (gameMode !== "online" || onlineRole === 1) handleTurnTimeout();
+                        if (gameMode !== "online" || onlineRole === 1) {
+                            handleTurnTimeout();
+                        } else if (currentTurn === 1 && (overtime += dtSec) > 6) {
+                            // Kurucu oyundan ayrılmış: süre kaybını misafir işler
+                            overtime = 0;
+                            handleTurnTimeout();
+                            fbApi.updateDoc(getRoomRef(onlineRoomCode), {
+                                state: serializeState(),
+                                forceReset: true,
+                                updatedAt: Date.now()
+                            }).catch(() => {});
+                        }
                         return;
                     }
                     updateTimerUI();
@@ -2137,6 +2338,7 @@
                         const powerRatio = clamped / MAX_DRAG_DIST;
                         let speed = powerRatio * MAX_POWER;
 
+                        strikes["p" + currentTurn] = 0;
                         if (buffs[currentTurn].superShot) {
                             speed *= 1.35;
                             buffs[currentTurn].superShot = false;
@@ -2358,8 +2560,8 @@
                         ctx.fillStyle = "#0f172a";
                         ctx.fillRect(left ? 0 : WORLD_W - stand / 2, FIELD.top, stand / 2, FIELD.height);
                         const rail = left ? stand - 1 : WORLD_W - stand + 1;
-                        line(rail, FIELD.centerY + 4, rail, FIELD.bottom - 2, "#60a5fa", 3);
-                        line(rail, FIELD.top + 2, rail, FIELD.centerY - 4, "#f87171", 3);
+                        line(rail, FIELD.centerY + 4, rail, FIELD.bottom - 2, team[1].light, 3);
+                        line(rail, FIELD.top + 2, rail, FIELD.centerY - 4, team[2].light, 3);
                     }
 
                     const rows = Math.floor(FIELD.height / 24);
@@ -2377,8 +2579,8 @@
                                     ? Math.abs(Math.sin(now * 11 + seed)) * 11
                                     : Math.max(0, Math.sin(now * 2.5 + seed)) * 1.5;
                                 const y = baseY + up * jump;
-                                const main = blue ? "#2563eb" : "#dc2626";
-                                const light = blue ? "#93c5fd" : "#fca5a5";
+                                const main = team[blue ? 1 : 2].main;
+                                const light = team[blue ? 1 : 2].light;
                                 const skin = skins[seed % skins.length];
 
                                 // gövde: omuzları yuvarlak forma
@@ -2655,11 +2857,13 @@
                     ctx.translate(coin.x, coin.y);
                     if (!isCoinMoving && !isGoalCelebrating && !isGameOver && !isDragging) {
                         const pulse = 0.45 + 0.35 * Math.sin(performance.now() / 220);
-                        ctx.strokeStyle = currentTurn === 1 ? `rgba(96,165,250,${pulse})` : `rgba(248,113,113,${pulse})`;
+                        ctx.globalAlpha = pulse;
+                        ctx.strokeStyle = team[currentTurn].light;
                         ctx.lineWidth = 3;
                         ctx.beginPath();
                         ctx.arc(0, 0, coin.r + 4.5, 0, Math.PI * 2);
                         ctx.stroke();
+                        ctx.globalAlpha = 1;
                     }
 
                     // Aktif bonuslar paranın çevresinde döner
@@ -2693,20 +2897,40 @@
                     }
 
                     ctx.rotate(coin.angle + (isViewFlipped() ? Math.PI : 0));
+                    // Emoji görseller (top, kurabiye vb.)
+                    if (coinKind.emoji) {
+                        ctx.font = `${coin.r * 1.85}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
+                        ctx.textAlign = "center";
+                        ctx.textBaseline = "middle";
+                        ctx.fillStyle = "#ffffff";
+                        ctx.fillText(coinKind.emoji, 0, 2);
+                        ctx.restore();
+                        return;
+                    }
+
                     const outerGrad = ctx.createRadialGradient(-5, -5, 2, 0, 0, coin.r);
-                    outerGrad.addColorStop(0, "#fef08a");
-                    outerGrad.addColorStop(0.55, "#eab308");
-                    outerGrad.addColorStop(1, "#854d0e");
+                    outerGrad.addColorStop(0, coinKind.outer[0]);
+                    outerGrad.addColorStop(0.55, coinKind.outer[1]);
+                    outerGrad.addColorStop(1, coinKind.outer[2]);
                     ctx.fillStyle = outerGrad;
                     ctx.beginPath();
-                    ctx.arc(0, 0, coin.r, 0, Math.PI * 2);
+                    if (coinKind.cap) {
+                        // Tırtıklı kapak kenarı
+                        for (let i = 0; i < 42; i++) {
+                            const a = (i * Math.PI) / 21;
+                            const rr = i % 2 ? coin.r - 2.5 : coin.r + 1;
+                            ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+                        }
+                    } else {
+                        ctx.arc(0, 0, coin.r, 0, Math.PI * 2);
+                    }
                     ctx.fill();
 
                     const innerR = coin.r * 0.68;
                     const innerGrad = ctx.createRadialGradient(-4, -4, 1, 0, 0, innerR);
-                    innerGrad.addColorStop(0, "#f8fafc");
-                    innerGrad.addColorStop(0.65, "#cbd5e1");
-                    innerGrad.addColorStop(1, "#64748b");
+                    innerGrad.addColorStop(0, coinKind.inner[0]);
+                    innerGrad.addColorStop(0.65, coinKind.inner[1]);
+                    innerGrad.addColorStop(1, coinKind.inner[2]);
                     ctx.fillStyle = innerGrad;
                     ctx.beginPath();
                     ctx.arc(0, 0, innerR, 0, Math.PI * 2);
@@ -2716,9 +2940,9 @@
                     ctx.font = "900 13px system-ui, sans-serif";
                     ctx.textAlign = "center";
                     ctx.textBaseline = "middle";
-                    ctx.fillText("1", 0, -1.5);
+                    ctx.fillText(coinKind.big, 0, coinKind.small ? -1.5 : 0.5);
                     ctx.font = "800 5.5px system-ui, sans-serif";
-                    ctx.fillText("TL", 0, 6.8);
+                    ctx.fillText(coinKind.small, 0, 6.8);
                     ctx.restore();
                 }
 
