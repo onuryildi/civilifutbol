@@ -813,6 +813,12 @@
                     <!-- Firebase varsa gösterilecek oda oluşturma / katılma ekranı -->
                     <div id="online-setup-view" class="hidden">
                         <p class="online-sub">Oda koduyla arkadaşınla farklı telefondan oyna</p>
+                        <input id="player-name" class="room-input" type="text" maxlength="10" placeholder="ADIN" autocomplete="off" />
+                        <div id="team-size" style="display: flex; gap: 6px; margin-bottom: 8px;">
+                            <button type="button" class="online-btn" data-size="1" aria-pressed="false" style="flex: 1;">1 vs 1</button>
+                            <button type="button" class="online-btn" data-size="2" aria-pressed="true" style="flex: 1;">2 vs 2</button>
+                            <button type="button" class="online-btn" data-size="3" aria-pressed="false" style="flex: 1;">3 vs 3</button>
+                        </div>
                         <button id="btn-create-room" class="online-btn online-btn-create" type="button">➕ Oda Oluştur</button>
                         <div class="online-divider">VEYA</div>
                         <div class="join-row">
@@ -827,7 +833,9 @@
                             <span id="created-room-code" class="room-code-text">----</span>
                             <button id="btn-copy-code" class="btn-copy" type="button">Kopyala</button>
                         </div>
-                        <p class="online-sub" style="color: #fde047; font-weight: 700; margin-bottom: 4px;">⏳ Rakip bekleniyor...</p>
+                        <div id="lobby-list" class="online-sub" style="white-space: pre-line;"></div>
+                        <button id="btn-switch-team" class="online-btn online-btn-join" type="button">Takım değiştir</button>
+                        <button id="btn-start-match" class="online-btn online-btn-create" type="button">Maçı başlat</button>
                     </div>
 
                     <div id="online-error" class="online-error"></div>
@@ -947,6 +955,16 @@
                 const onlineSetupView = document.getElementById("online-setup-view");
                 const onlineWaitingView = document.getElementById("online-waiting-view");
                 const btnCreateRoom = document.getElementById("btn-create-room");
+                let teamSize = 2;
+                const sizeBtns = document.querySelectorAll("#team-size button");
+                const paintSize = () => sizeBtns.forEach((b) => {
+                    const on = Number(b.dataset.size) === teamSize;
+                    b.setAttribute("aria-pressed", String(on));
+                    b.style.background = on ? "#eab308" : "#334155";
+                    b.style.color = on ? "#1e293b" : "#fff";
+                });
+                sizeBtns.forEach((b) => b.addEventListener("click", () => { teamSize = Number(b.dataset.size); paintSize(); }));
+                paintSize();
                 const btnJoinRoom = document.getElementById("btn-join-room");
                 const joinCodeInput = document.getElementById("join-code-input");
                 const createdRoomCodeEl = document.getElementById("created-room-code");
@@ -1248,6 +1266,39 @@
                 let onlineRoomCode = null;
                 let onlineRole = 0; // 1: Host (Mavi), 2: Guest (Kırmızı)
                 let onlineConnected = false;
+                let isHost = false;
+                let room = null; // odanın son hali
+                const members = (t) => Object.entries((room && room.players) || {})
+                    .filter(([, p]) => p.team === t).sort((a, b) => a[1].at - b[1].at);
+                // Takım içinde sırayla atılır
+                function shooter(t) {
+                    const m = members(t);
+                    const n = (room && room.turns && room.turns["p" + t]) || 0;
+                    return m.length ? m[n % m.length] : null;
+                }
+                const myShot = () => currentTurn === onlineRole && !!shooter(currentTurn) && shooter(currentTurn)[0] === currentUser.uid;
+                const turnText = () => myShot() ? "Sıra: Sen" : "Sıra: " + (shooter(currentTurn) ? shooter(currentTurn)[1].name : "...");
+                const myName = () => document.getElementById("player-name").value.trim() || "Oyuncu " + Math.floor(Math.random() * 90 + 10);
+                const write = (value) => fbApi.updateDoc(getRoomRef(onlineRoomCode), value).catch(() => {
+                    onlineErrorEl.textContent = "Odaya yazılamadı.";
+                });
+
+                function renderLobby() {
+                    const line = (t) => team[t].name + ` takım (${members(t).length}/${room.size}): ` + (members(t).map(([, p]) => p.name).join(", ") || "boş");
+                    document.getElementById("lobby-list").textContent = line(1) + "\n" + line(2);
+                    document.getElementById("btn-switch-team").style.display = isHost ? "none" : "";
+                    const start = document.getElementById("btn-start-match");
+                    start.style.display = isHost ? "" : "none";
+                    start.disabled = members(1).length !== room.size || members(2).length !== room.size;
+                    start.textContent = start.disabled ? `Bekleniyor (${members(1).length + members(2).length}/${room.size * 2})` : "Maçı başlat";
+                }
+                document.getElementById("btn-switch-team").addEventListener("click", () => {
+                    const t = 3 - onlineRole;
+                    if (members(t).length >= room.size) return;
+                    onlineRole = t;
+                    write({ ["players/" + currentUser.uid + "/team"]: t });
+                });
+                document.getElementById("btn-start-match").addEventListener("click", () => write({ status: "playing", updatedAt: Date.now() }));
                 let onlineUnsubscribe = null;
                 let lastProcessedShotId = 0;
 
@@ -1379,7 +1430,7 @@
                 }
 
                 async function syncStateToDatabase() {
-                    if (gameMode !== "online" || !onlineRoomCode || onlineRole !== 1 || !db || !fbApi) return;
+                    if (gameMode !== "online" || !onlineRoomCode || !isHost || !db || !fbApi) return;
                     try {
                         await fbApi.updateDoc(getRoomRef(onlineRoomCode), {
                             state: serializeState(),
@@ -1400,11 +1451,19 @@
                                 return;
                             }
                             const data = snap.data();
+                            room = data;
+                            if (data.status === "closed" && !isHost) {
+                                leaveOnlineRoom(true);
+                                return;
+                            }
+                            const me = data.players && data.players[currentUser.uid];
+                            if (me) onlineRole = me.team;
                             coinKind = COINS[data.coinType] || COINS[0];
                             if (data.colors) {
                                 applyKits(data.colors.p1, data.colors.p2);
                                 p2Label.textContent = team[2].name;
                             }
+                            renderLobby();
                             if (data.status === "playing" && !onlineConnected) {
                                 onlineConnected = true;
                                 introScreen.classList.add("hidden");
@@ -1418,16 +1477,17 @@
                             const { emoji, ...rest } = data;
                             if (emoji && emoji.id !== lastEmojiId) {
                                 lastEmojiId = emoji.id;
-                                if (emoji.from !== onlineRole && onlineConnected) showEmoji(String(emoji.icon).slice(0, 4), false);
+                                if (emoji.from !== currentUser.uid && onlineConnected) showEmoji(String(emoji.icon).slice(0, 4), false);
                             }
                             // Sadece emoji değiştiyse oyun durumunu tekrar uygulama (süre sıfırlanmasın)
                             const sig = JSON.stringify(rest);
                             if (sig === lastRoomSig) return;
                             lastRoomSig = sig;
+                            if (onlineConnected) updateUI();
 
-                            if (data.lastShot && data.lastShot.shotId > lastProcessedShotId) {
+                            if (data.lastShot && data.lastShot.shotId !== lastProcessedShotId) {
                                 lastProcessedShotId = data.lastShot.shotId;
-                                if (data.lastShot.activePlayer !== onlineRole && !isCoinMoving) {
+                                if (!isCoinMoving) {
                                     powerShotActive = !!data.lastShot.isSuperShot;
                                     strikes["p" + data.lastShot.activePlayer] = 0;
                                     if (powerShotActive) {
@@ -1445,7 +1505,7 @@
                                 }
                             }
                             if (data.state && !isCoinMoving && !isGoalCelebrating && data.updatedAt) {
-                                if (onlineRole === 2 || data.forceReset) applySerializedState(data.state);
+                                if (!isHost || data.forceReset) applySerializedState(data.state);
                             }
                         },
                         (err) => {
@@ -1473,7 +1533,7 @@
                     const icon = btn.textContent;
                     showEmoji(icon, true);
                     fbApi.updateDoc(getRoomRef(onlineRoomCode), {
-                        emoji: { from: onlineRole, icon, id: Date.now() }
+                        emoji: { from: currentUser.uid, icon, id: Date.now() }
                     }).catch(() => {});
                     // Spam olmasın: 2 saniye bekleme
                     const all = emojiBar.querySelectorAll("button");
@@ -1487,6 +1547,11 @@
                     applyKits(myKit, rivalKit);
                     coinKind = COINS[myCoin];
                     if (onlineUnsubscribe) { onlineUnsubscribe(); onlineUnsubscribe = null; }
+                    if (onlineRoomCode && fbApi && currentUser && room) {
+                        write(isHost ? { status: "closed" } : { ["players/" + currentUser.uid]: null });
+                    }
+                    room = null;
+                    isHost = false;
                     onlineRoomCode = null;
                     onlineRole = 0;
                     onlineConnected = false;
@@ -1510,13 +1575,16 @@
                         p2Label.textContent = team[2].name;
                         onlineRoomCode = code;
                         onlineRole = 1;
+                        isHost = true;
                         onlineConnected = false;
                         lastProcessedShotId = 0;
 
                         await fbApi.setDoc(getRoomRef(code), {
                             code,
                             hostUid: currentUser.uid,
-                            guestUid: null,
+                            players: { [currentUser.uid]: { name: myName(), team: 1, at: Date.now() } },
+                            turns: { p1: 0, p2: 0 },
+                            size: teamSize,
                             status: "waiting",
                             state: serializeState(),
                             lastShot: null,
@@ -1553,12 +1621,21 @@
                             return;
                         }
                         const data = snap.data();
-                        if (data.status === "playing" && data.guestUid && data.guestUid !== currentUser.uid) {
+                        const players = data.players || {};
+                        const count = (t) => Object.values(players).filter((p) => p.team === t).length;
+                        const old = players[currentUser.uid];
+                        if (data.status === "closed" || (!old && data.status === "playing")) {
+                            onlineErrorEl.textContent = "Maç başlamış ya da oda kapanmış.";
+                            return;
+                        }
+                        const size = data.size || 3;
+                        if (!old && count(1) + count(2) >= size * 2) {
                             onlineErrorEl.textContent = "Bu oda dolu.";
                             return;
                         }
+                        const myTeam = old ? old.team : (count(2) <= count(1) && count(2) < size ? 2 : 1);
                         const hostKit = data.colors ? data.colors.p1 : 0;
-                        const guestKit = myKit !== hostKit ? myKit : (rivalKit !== hostKit ? rivalKit : (hostKit + 1) % KITS.length);
+                        const guestKit = count(2) ? data.colors.p2 : myKit !== hostKit ? myKit : (rivalKit !== hostKit ? rivalKit : (hostKit + 1) % KITS.length);
                         applyKits(hostKit, guestKit);
                         resetGame();
                         gameMode = "online";
@@ -1567,14 +1644,17 @@
                         btnOnline.classList.add("active-mode");
                         p2Label.textContent = team[2].name;
                         onlineRoomCode = code;
-                        onlineRole = 2;
+                        onlineRole = myTeam;
+                        isHost = false;
                         onlineConnected = false;
                         lastProcessedShotId = data.lastShot ? (data.lastShot.shotId || 0) : 0;
+                        onlineSetupView.classList.add("hidden");
+                        onlineWaitingView.classList.remove("hidden");
+                        createdRoomCodeEl.textContent = code;
 
                         await fbApi.updateDoc(ref, {
                             "colors/p2": guestKit,
-                            guestUid: currentUser.uid,
-                            status: "playing",
+                            ["players/" + currentUser.uid]: old || { name: myName(), team: myTeam, at: Date.now() },
                             updatedAt: Date.now()
                         });
                         subscribeToRoom(code);
@@ -1614,7 +1694,7 @@
                         p1Pill.classList.add("active-p1");
                         p2Pill.classList.remove("active-p2");
                         if (gameMode === "online") {
-                            turnBadge.textContent = onlineRole === 1 ? "Sıra: Sen" : "Rakibin sırası...";
+                            turnBadge.textContent = turnText();
                         } else {
                             turnBadge.textContent = "Sıra: " + team[1].name;
                         }
@@ -1623,7 +1703,7 @@
                         p1Pill.classList.remove("active-p1");
                         p2Pill.classList.add("active-p2");
                         if (gameMode === "online") {
-                            turnBadge.textContent = onlineRole === 2 ? "Sıra: Sen" : "Rakibin sırası...";
+                            turnBadge.textContent = turnText();
                         } else {
                             turnBadge.textContent = gameMode === "ai" ? "Sıra: Bilgisayar" : "Sıra: " + team[2].name;
                         }
@@ -1898,7 +1978,7 @@
 
                     if (++strikes["p" + currentTurn] >= 2) {
                         showForfeit(currentTurn);
-                        if (gameMode === "online" && onlineRole === 1) syncStateToDatabase();
+                        if (gameMode === "online" && isHost) syncStateToDatabase();
                         return;
                     }
 
@@ -1921,7 +2001,7 @@
                     addFloatingText(coin.x, coin.y - 24, "BİR ATIŞ DAHA!", "#7dd3fc");
                     updateBuffUI();
                     resetTurnTimer();
-                    if (gameMode === "online" && onlineRole === 1) syncStateToDatabase();
+                    if (gameMode === "online" && isHost) syncStateToDatabase();
                     checkAITurn();
                 }
 
@@ -1937,7 +2017,7 @@
                     updateUI();
                     updateBuffUI();
                     resetTurnTimer();
-                    if (gameMode === "online" && onlineRole === 1) syncStateToDatabase();
+                    if (gameMode === "online" && isHost) syncStateToDatabase();
                     checkAITurn();
                 }
 
@@ -1991,7 +2071,7 @@
                         updateUI();
                         updateBuffUI();
                         resetTurnTimer();
-                        if (gameMode === "online" && onlineRole === 1) syncStateToDatabase();
+                        if (gameMode === "online" && isHost) syncStateToDatabase();
                         checkAITurn();
                     }, 1700);
                 }
@@ -2210,9 +2290,13 @@
                     if (turnTimeLeft <= 0) {
                         turnTimeLeft = 0;
                         updateTimerUI();
-                        if (gameMode !== "online" || onlineRole === 1) {
+                        if (gameMode !== "online" || isHost) {
+                            if (gameMode === "online") {
+                                const k = "p" + currentTurn;
+                                write({ ["turns/" + k]: ((room.turns && room.turns[k]) || 0) + 1 });
+                            }
                             handleTurnTimeout();
-                        } else if (currentTurn === 1 && (overtime += dtSec) > 6) {
+                        } else if (currentTurn === 1 && members(2)[0] && members(2)[0][0] === currentUser.uid && (overtime += dtSec) > 6) {
                             // Kurucu oyundan ayrılmış: süre kaybını misafir işler
                             overtime = 0;
                             handleTurnTimeout();
@@ -2302,7 +2386,7 @@
                 canvas.addEventListener("pointerdown", function (e) {
                     if (isCoinMoving || isGoalCelebrating || isGameOver || aiThinking) return;
                     if (gameMode === "ai" && currentTurn === 2) return;
-                    if (gameMode === "online" && (!onlineConnected || currentTurn !== onlineRole)) return;
+                    if (gameMode === "online" && (!onlineConnected || !myShot())) return;
 
                     initAudio();
                     const pos = getWorldPos(e);
@@ -2360,7 +2444,10 @@
                         if (gameMode === "online" && onlineRoomCode && db && fbApi && currentUser) {
                             const shotId = Date.now();
                             lastProcessedShotId = shotId;
+                            const k = "p" + onlineRole;
+                            const next = ((room.turns && room.turns[k]) || 0) + 1;
                             fbApi.updateDoc(getRoomRef(onlineRoomCode), {
+                                ["turns/" + k]: next,
                                 lastShot: {
                                     vx: coin.vx,
                                     vy: coin.vy,
@@ -2443,7 +2530,7 @@
                 btnReplay.addEventListener("click", () => {
                     initAudio();
                     resetGame();
-                    if (gameMode === "online" && onlineRole === 1 && onlineRoomCode && fbApi) {
+                    if (gameMode === "online" && isHost && onlineRoomCode && fbApi) {
                         fbApi.updateDoc(getRoomRef(onlineRoomCode), {
                             state: serializeState(),
                             forceReset: true,
