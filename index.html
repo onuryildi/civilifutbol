@@ -2032,8 +2032,18 @@
                     checkAITurn();
                 }
 
+                let fromCenter = true; // son atış santradan mı yapıldı
+
                 function triggerGoal(scorer) {
                     if (isGoalCelebrating || isGameOver) return;
+                    // Santradan direkt gol sayılmaz: top ortaya döner, sıra rakibe geçer
+                    if (fromCenter) {
+                        buffs[currentTurn].extraShot = false;
+                        resetCoin();
+                        addFloatingText(FIELD.centerX, FIELD.centerY - 40, "Santradan gol sayılmaz!", "#fde047");
+                        advanceTurn();
+                        return;
+                    }
                     isGoalCelebrating = true;
                     isCoinMoving = false;
                     powerShotActive = false;
@@ -2150,6 +2160,9 @@
                 function updatePhysics() {
                     if (isGoalCelebrating || isGameOver) return;
 
+                    if (!isCoinMoving && !isGoalCelebrating) {
+                        fromCenter = coin.x === FIELD.centerX && coin.y === FIELD.centerY;
+                    }
                     if (isCoinMoving) {
                         if (powerShotActive) {
                             coinTrail.push({ x: coin.x, y: coin.y, life: 1 });
@@ -2363,6 +2376,7 @@
                     }
 
                     let power = 13 + Math.random() * 8.5;
+                    if (fromCenter) power *= 0.6; // santradan gol sayılmaz, bilgisayar yumuşak vurur
                     if (buffs[2].superShot) {
                         power *= 1.35;
                         buffs[2].superShot = false;
