@@ -1925,6 +1925,7 @@
                 let goalTimeout = null;
                 function resetGame() {
                     clearTimeout(goalTimeout);
+                    replay = null;
                     if (aiTimeout) { clearTimeout(aiTimeout); aiTimeout = null; }
                     if (toastTimeout) { clearTimeout(toastTimeout); toastTimeout = null; }
                     scoreP1 = 0;
@@ -2033,6 +2034,8 @@
                 }
 
                 let fromCenter = true; // son atış santradan mı yapıldı
+                let shotPath = []; // gol tekrarı için topun yolu
+                let replay = null;
 
                 function triggerGoal(scorer) {
                     if (isGoalCelebrating || isGameOver) return;
@@ -2068,7 +2071,20 @@
                         : (gameMode === "ai" ? "Bilgisayar Gol Attı!" : team[2].name + " Gol Attı!");
                     goalOverlay.classList.remove("hidden");
 
+                    const path = shotPath.concat({ x: coin.x, y: coin.y, a: coin.angle }).slice(-120);
+                    const ms = Math.max(2200, Math.min(4200, path.length * 40));
+                    // Önce "GOL!" yazısı, sonra ağır çekim tekrar
                     goalTimeout = setTimeout(() => {
+                        goalOverlay.classList.add("hidden");
+                        replay = { path, ms, start: performance.now() + 900 }; // önce TEKRAR ekranı
+                        confetti = [];
+                        particles = [];
+                        floatingTexts = [];
+                        screenShake = 0;
+
+                    goalTimeout = setTimeout(() => {
+                        replay = null;
+                        coinTrail = [];
                         goalOverlay.classList.add("hidden");
                         isGoalCelebrating = false;
 
@@ -2094,7 +2110,8 @@
                         resetTurnTimer();
                         if (gameMode === "online" && isHost) syncStateToDatabase();
                         checkAITurn();
-                    }, 1700);
+                    }, ms + 1400);
+                    }, 900);
                 }
 
                 // --- FİZİK ---
@@ -2158,12 +2175,30 @@
                 }
 
                 function updatePhysics() {
+                    if (replay) {
+                        const k = Math.max(0, Math.min(1, (performance.now() - replay.start) / replay.ms));
+                        // İki örnek arasını doldur: ağır çekim takılmadan akar
+                        const at = k * (replay.path.length - 1);
+                        const i = Math.floor(at);
+                        const a = replay.path[i];
+                        const b = replay.path[Math.min(i + 1, replay.path.length - 1)];
+                        const t = at - i;
+                        coin.x = a.x + (b.x - a.x) * t;
+                        coin.y = a.y + (b.y - a.y) * t;
+                        coin.angle = a.a + (b.a - a.a) * t;
+                        coinTrail = [];
+                        for (let j = Math.max(0, i - 8); j <= i; j++) {
+                            coinTrail.push({ x: replay.path[j].x, y: replay.path[j].y, life: (j - i + 9) / 12 });
+                        }
+                    }
                     if (isGoalCelebrating || isGameOver) return;
 
                     if (!isCoinMoving && !isGoalCelebrating) {
                         fromCenter = coin.x === FIELD.centerX && coin.y === FIELD.centerY;
                     }
+                    if (!isCoinMoving) shotPath = [];
                     if (isCoinMoving) {
+                        shotPath.push({ x: coin.x, y: coin.y, a: coin.angle });
                         if (powerShotActive) {
                             coinTrail.push({ x: coin.x, y: coin.y, life: 1 });
                             if (coinTrail.length > 18) coinTrail.shift();
@@ -3109,6 +3144,15 @@
                         ctx.translate(WORLD_W, WORLD_H);
                         ctx.rotate(Math.PI);
                     }
+                    // Tekrarda kamera topa yaklaşır (saha dışına taşmadan)
+                    if (replay) {
+                        const k = Math.max(0, Math.min(1, (performance.now() - replay.start) / 800));
+                        const z = 1 + k * k * (3 - 2 * k) * 0.6;
+                        const clamp = (v, max) => Math.max(max / (2 * z), Math.min(max - max / (2 * z), v));
+                        ctx.translate(WORLD_W / 2, WORLD_H / 2);
+                        ctx.scale(z, z);
+                        ctx.translate(-clamp(coin.x, WORLD_W), -clamp(coin.y, WORLD_H));
+                    }
                     drawField();
                     drawGoal(true);
                     drawGoal(false);
@@ -3118,6 +3162,40 @@
                     drawCoin();
                     drawEffects();
                     ctx.restore();
+
+                    if (replay) {
+                        ctx.save();
+                        ctx.fillStyle = "rgba(30, 64, 175, 0.14)";
+                        ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+                        ctx.strokeStyle = "#ef4444";
+                        ctx.lineWidth = 6;
+                        ctx.strokeRect(3, 3, WORLD_W - 6, WORLD_H - 6);
+                        // Etiket golün olmadığı yarıda durur, kaleyi kapatmaz
+                        const goalOnTop = (replay.path[replay.path.length - 1].y < WORLD_H / 2) !== isViewFlipped();
+                        const y = goalOnTop ? WORLD_H * 0.8 : WORLD_H * 0.2;
+                        ctx.fillStyle = "rgba(0, 0, 0, 0.65)";
+                        ctx.fillRect(12, y - 17, 130, 34);
+                        ctx.font = "900 italic 18px system-ui, sans-serif";
+                        ctx.textAlign = "left";
+                        ctx.textBaseline = "middle";
+                        ctx.fillStyle = "#fff";
+                        ctx.fillText("TEKRAR", 44, y);
+                        if (Math.floor(performance.now() / 400) % 2 === 0) {
+                            ctx.fillStyle = "#ef4444";
+                            ctx.beginPath();
+                            ctx.arc(29, y, 7, 0, Math.PI * 2);
+                            ctx.fill();
+                        }
+                        ctx.textAlign = "center";
+                        if (performance.now() < replay.start) {
+                            ctx.fillStyle = "rgba(2, 6, 23, 0.82)";
+                            ctx.fillRect(0, WORLD_H / 2 - 55, WORLD_W, 110);
+                            ctx.fillStyle = "#fff";
+                            ctx.font = "900 italic 54px system-ui, sans-serif";
+                            ctx.fillText("⏪ TEKRAR", WORLD_W / 2, WORLD_H / 2);
+                        }
+                        ctx.restore();
+                    }
 
                     requestAnimationFrame(gameLoop);
                 }
