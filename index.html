@@ -570,22 +570,20 @@
         }
 
         #online-room-pill {
-            position: absolute;
-            top: 8px;
-            left: 50%;
-            transform: translateX(-50%);
+            flex-shrink: 0;
             background: rgba(10, 25, 16, 0.92);
             border: 1px solid rgba(96, 165, 250, 0.55);
             border-radius: 999px;
-            padding: 3px 10px;
+            padding: 4px 10px;
             font-size: 11px;
             font-weight: 800;
             color: #e2e8f0;
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            z-index: 15;
             white-space: nowrap;
+        }
+        /* Gizliyken de p1 solda, p2 sağda kalsın */
+        #online-room-pill.hidden { display: none; }
+        @media (max-width: 480px) {
+            .buff-row.many .buff-chip { padding: 0 4px; }
         }
         #online-leave-btn {
             background: #dc2626;
@@ -709,6 +707,10 @@
             </div>
             <div id="buff-bar">
                 <div id="p1-buffs" class="buff-row"></div>
+                <div id="online-room-pill" class="hidden">
+                <span id="online-room-label">Oda: ----</span>
+                <button id="online-leave-btn" type="button" style="display: none;">Çık</button>
+            </div>
                 <div id="p2-buffs" class="buff-row"></div>
             </div>
         </header>
@@ -722,10 +724,6 @@
                 <div id="bonus-desc"></div>
             </div>
 
-            <div id="online-room-pill" class="hidden">
-                <span id="online-room-label">Oda: ----</span>
-                <button id="online-leave-btn" type="button">Çık</button>
-            </div>
 
             <div id="goal-overlay" class="overlay hidden">
                 <div class="goal-box">
